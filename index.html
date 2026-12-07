@@ -405,7 +405,7 @@ function renderR(){
   $("nR").textContent=waiting.length||"";
   if(view!=="receipts")return;
   $("cap").hidden=$("scanBtn").hidden;
-  $("rLine").textContent=`${waiting.length} waiting. Exact matches on amount and date attach on the next run.`;
+  $("rLine").textContent=`${waiting.length} waiting. Photos are read when submitted. Sure matches attach right away; the rest are matched at the next run (weekdays 9, 12, 4).`;
   const cnt={new:waiting.length,matched:rec.length-waiting.length,all:rec.length};
   $("rSeg").innerHTML=RF.map(([k,l])=>`<button aria-pressed="${k===rf}" data-rf="${k}">${l}${k==="all"?"":`<span class="n">${cnt[k]}</span>`}</button>`).join("");
   rlist=rec.filter(x=>rf==="all"||(rf==="new"?(x.status!=="matched"&&x.status!=="filed"):(x.status==="matched"||x.status==="filed"))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
