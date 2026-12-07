@@ -140,7 +140,7 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
   <form id="loginForm" class="lf" autocomplete="on">
     <h1>Card Approvals</h1>
     <label>Work email<input id="email" type="email" required autocomplete="email"></label>
-    <button class="btn p" type="submit">Send sign-in link</button>
+    <button class="btn p" type="submit">Send code</button>
     <div class="d" id="loginMsg" role="status"></div>
   </form>
   <form id="codeForm" class="lf" hidden>
@@ -428,7 +428,7 @@ $("scanIn").addEventListener("change",async e=>{
   $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase();if(!em)return;
     $("loginMsg").textContent="Sending.";const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
     if(error){$("loginMsg").textContent="Not sent. "+error.message;return}
-    $("loginMsg").textContent="Check your email for the sign-in link. Open it in this browser."});
+    $("loginMsg").textContent="";$("loginForm").hidden=true;$("codeForm").hidden=false;$("codeTo").textContent="Sent to "+em+". Enter the code, or click the link in the email.";$("code").value="";$("code").focus()});
   $("codeBack").addEventListener("click",()=>{$("codeForm").hidden=true;$("loginForm").hidden=false;$("codeMsg").textContent=""});
   $("codeForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase(),tk=$("code").value.replace(/\D/g,"");if(!tk)return;
     $("codeMsg").textContent="Checking.";const {error}=await sb.auth.verifyOtp({email:em,token:tk,type:"email"});
