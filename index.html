@@ -293,7 +293,7 @@ function render(){
     <td class="c-ac acct">${r.account?esc(r.account):'<span class="need">Needs account</span>'}</td>
     <td class="c-rc">${r.receiptFile||r.receiptId?`<span class="rec">${CLIP}Receipt</span>`:r.noReceipt?'<span class="rec">Not needed</span>':'<span class="nr">No receipt</span>'}</td>
     <td class="c-am r amt">${fmt(r.amount)}</td>
-    <td class="c-qb qb">${esc(r.status==="approved"?"Not sent":r.qbo||"Not sent")}</td>
+    <td class="c-qb qb">${esc(r.status==="approved"?"Posts next run":r.qbo||"Not sent")}</td>
     <td class="c-go r">${act}</td></tr>`});
   $("rows").innerHTML=h;
   const other=(imp.other||[]).reduce((t,o)=>t+cents(o.amount),0);
@@ -308,7 +308,7 @@ async function setDec(id,data){
 }
 async function uid(){try{return user?await user.id():null}catch(e){return null}}
 async function approve(id){const r=imp.rows.map(merged).find(x=>x.id===id);if(!r||r.status!=="review"||blocked(r))return;
-  dec[id]={...(dec[id]||{}),status:"approved",by:await uid(),at:new Date().toISOString()};render();await setDec(id,dec[id]);toast(`Approved. ${r.vendor} ${fmt(r.amount)}`)}
+  dec[id]={...(dec[id]||{}),status:"approved",by:await uid(),at:new Date().toISOString()};render();await setDec(id,dec[id]);toast(`Approved. Posts next run. ${r.vendor} ${fmt(r.amount)}`)}
 async function undo(id){const keep={...(dec[id]||{})};delete keep.status;delete keep.by;delete keep.at;
   const empty=!Object.keys(keep).length;dec[id]=empty?undefined:keep;if(empty)delete dec[id];render();await setDec(id,empty?null:keep);toast("Undone")}
 document.addEventListener("click",e=>{
@@ -488,7 +488,7 @@ function renderRec(){
   const closed=!!p.closed_at;
   $("recPer").textContent=p.label;
   $("recLine").textContent=`2050 American Express. Tie-out as of ${mdy(lastDay(p.id))}. Amex data through ${mdy(p.through)}. ${closed?`Closed ${mdy(String(p.closed_at).slice(0,10))} by ${who(p.closed_by)}.`:"Open."}`;
-  const st=[["To review",all.filter(r=>r.status==="review")],["On hold",all.filter(r=>r.status==="hold")],["Returned",all.filter(r=>r.status==="returned")],["Approved, not posted",all.filter(r=>r.status==="approved")],["Posted",all.filter(r=>r.status==="posted")],["No receipt",all.filter(r=>r.status!=="posted"&&!hasRec(r))]];
+  const st=[["To review",all.filter(r=>r.status==="review")],["On hold",all.filter(r=>r.status==="hold")],["Returned",all.filter(r=>r.status==="returned")],["Approved, posts next run",all.filter(r=>r.status==="approved")],["Posted",all.filter(r=>r.status==="posted")],["No receipt",all.filter(r=>r.status!=="posted"&&!hasRec(r))]];
   $("recSt").innerHTML=st.map(([l,x])=>`<tr><td>${l}</td><td class="r">${x.length}</td><td class="r">${fmt(c(x))}</td></tr>`).join("")+`<tr class="tot"><td>All charges</td><td class="r">${all.length}</td><td class="r">${fmt(c(all))}</td></tr>`;
   const pays=p.other||[],payT=pays.reduce((t,o)=>t+cents(o.amount),0)/100,chg=c(all),intr=c(all.filter(r=>/^8500/.test(r.account||""))),net=Math.round((chg+payT)*100)/100;
   const notP=c(all.filter(r=>r.status!=="posted")),should=Math.round((net-notP)*100)/100;
