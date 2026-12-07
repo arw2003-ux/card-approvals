@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Card Approvals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Direction B, locked 11/30/2026. Grays, one muted green accent, status colors only for status.
+   Inter 12/13/14/18. Spacing 4/8/12/16/24/32. Radius 4 controls, 6 panels. 1px borders. Rows 42px, grouped by day. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#16181b);--ink:light-dark(#1f2328,#e6e8eb);--ink2:light-dark(#4a5058,#b4bac1);--mute:light-dark(#7d848c,#8a9199);
+--line:light-dark(#e3e5e8,#2c3035);--line2:light-dark(#eef0f2,#24272b);--side:light-dark(#f6f7f8,#1c1f22);--sel:light-dark(#e8ebee,#2a2e33);--hover:light-dark(#f7f8f9,#1d2024);--day:light-dark(#fafbfb,#1a1c1f);
+--accent:light-dark(#3d6b5e,#7fb3a3);--on-accent:light-dark(#ffffff,#10201b);
+--review:light-dark(#b08a3e,#d1aa5c);--approved:light-dark(#4d6f9c,#86a6d1);--hold:light-dark(#8a7a9c,#b3a5c6);--returned:light-dark(#a5584f,#d98a80);--posted:light-dark(#5d8a6a,#8fbf9b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{background:var(--bg);color:var(--ink);font:13px/1.45 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;font-feature-settings:"tnum","cv11";overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:208px minmax(0,1fr);min-height:100vh}
+aside{background:var(--side);border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh}
+.name{font-weight:600;padding:2px 10px 16px}
+.nav{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:5px;color:var(--ink2);background:none;border:0;text-align:left;cursor:pointer;width:100%}
+.nav[aria-current=page]{background:var(--sel);color:var(--ink);font-weight:600}
+.nav[disabled]{cursor:default;opacity:.55}
+.nav .n{color:var(--mute);font-weight:400}
+.grp{font-size:12px;color:var(--mute);padding:18px 10px 6px}
+.scan{margin-top:auto}
+.login{min-height:100vh;display:grid;place-items:center;padding:24px}
+.lf{width:min(360px,100%);display:grid;gap:12px}
+.lf label{display:grid;gap:4px;font-size:12px;color:var(--mute)}
+.lf input{height:36px;border:1px solid var(--line);border-radius:4px;padding:0 10px;background:var(--bg);color:var(--ink);font-size:16px}
+.lf .btn{height:40px}
+#signOut{order:9}
+main{padding:20px 28px 40px}
+h1{font-size:18px;font-weight:600}
+.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 16px;color:var(--ink2)}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden;flex-wrap:wrap}
+.seg button{white-space:nowrap;padding:5px 12px;border:0;border-right:1px solid var(--line);background:var(--bg);cursor:pointer;color:var(--ink2)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.seg .n{opacity:.75;margin-left:4px}
+.search{height:30px;width:240px;border:1px solid var(--line);border-radius:4px;padding:0 10px;background:var(--bg)}
+.keys{margin-left:auto;color:var(--mute);font-size:12px}
+kbd{font:11px Inter,system-ui;color:var(--mute);border:1px solid var(--line);border-radius:3px;padding:0 4px}
+table{width:100%;border-collapse:collapse}
+thead th{font-size:12px;font-weight:500;color:var(--mute);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th.r,td.r{text-align:right}
+.day td{background:var(--day);color:var(--mute);font-size:12px;font-weight:500;padding:6px 10px;border-bottom:1px solid var(--line2)}
+.day .r{font-weight:400}
+tr.row{cursor:pointer}tr.row td{padding:8px 10px;border-bottom:1px solid var(--line2);height:42px;vertical-align:middle}
+tr.row:hover td,tr.row.kb td{background:var(--hover)}
+tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+.st{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);white-space:nowrap}
+.st i{width:7px;height:7px;border-radius:50%;flex:none}
+.s-review i{background:var(--review)}.s-approved i{background:var(--approved)}.s-hold i{background:var(--hold)}.s-returned i{background:var(--returned)}.s-posted i{background:var(--posted)}
+.v{font-weight:600}.d{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}
+.fl{font-size:12px;color:var(--review)}
+.acct{white-space:nowrap}.need{color:var(--returned);font-size:12px}
+.rec{white-space:nowrap;color:var(--mute)}.rec svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
+.nr{color:var(--returned);font-size:12px;white-space:nowrap}
+.amt{white-space:nowrap}
+.qb{font-size:12px;color:var(--mute);white-space:nowrap}
+.ap{height:28px;padding:0 12px;border-radius:4px;border:1px solid var(--accent);color:var(--accent);background:var(--bg);font-weight:600;font-size:12px;cursor:pointer;white-space:nowrap}
+.ap:disabled{border-color:var(--line);color:var(--mute);cursor:not-allowed}
+.undo{background:none;border:0;color:var(--mute);font-size:12px;text-decoration:underline;cursor:pointer;padding:0}
+.empty{color:var(--mute);padding:24px 10px}
+.btn{height:32px;padding:0 14px;border-radius:4px;border:1px solid var(--line);background:var(--bg);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:12px;display:none;z-index:9}
+.foot{margin-top:16px;color:var(--mute);font-size:12px}
+@media(max-width:760px){
+ .app{grid-template-columns:1fr}
+ aside{position:sticky;top:0;height:auto;flex-direction:row;align-items:center;gap:4px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto;z-index:3}
+ .name,.grp,.keys{display:none}
+ .nav{width:auto;white-space:nowrap;gap:6px;flex:none}
+ .btn{white-space:nowrap}
+ .scan{position:fixed;right:16px;bottom:16px;z-index:4}
+ .scan .btn{height:44px;padding:0 18px}
+ main{padding-bottom:80px}
+ main{padding:16px}
+ .search{width:100%}
+ thead{display:none}
+ table,tbody{display:block}
+ tr.day{display:flex;justify-content:space-between;background:var(--day);border-bottom:1px solid var(--line2)}tr.day td{display:block;border:0}tr.day td:empty{display:none}
+ tr.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px;border-bottom:1px solid var(--line2)}
+ tr.row td{display:block;padding:0;border:0;height:auto}
+ .c-st{grid-column:1;grid-row:3}.c-v{grid-column:1;grid-row:1}.c-ac{grid-column:1;grid-row:2;font-size:12px}
+ .c-rc{grid-column:2;grid-row:2;text-align:right}.c-am{grid-column:2;grid-row:1}.c-qb{display:none!important}.c-go{grid-column:2;grid-row:3;text-align:right}
+ .ap{height:40px;padding:0 16px}
+ .d{max-width:none}
+}
+
+/* Review: split view */
+.rv{position:fixed;inset:0 0 0 208px;background:var(--bg);display:none;grid-template-columns:minmax(0,1fr) 400px;z-index:5}
+.rv.open{display:grid}
+.doc{background:light-dark(#f3f4f6,#1b1d20);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.doc .bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
+.doc .view{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:24px}
+.doc img{max-width:100%;background:#fff;border:1px solid var(--line);cursor:zoom-in}
+.doc img.zoom{max-width:none;cursor:zoom-out}
+.doc .none{margin:auto;text-align:center;color:var(--mute);display:grid;gap:12px;justify-items:center}
+.pn{display:flex;flex-direction:column;min-height:0}
+.pn .hd{padding:16px 20px;border-bottom:1px solid var(--line)}
+.pn .hd .t{display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:600}
+.pn .bd{flex:1;overflow:auto;padding:16px 20px;display:grid;gap:12px;align-content:start}
+.pn label{display:grid;gap:4px;font-size:12px;color:var(--mute)}
+.pn input[type=text],.pn input:not([type]),.pn input[list],.pn .money{height:32px;border:1px solid var(--line);border-radius:4px;padding:0 10px;background:var(--bg);color:var(--ink);font-size:13px;width:100%}
+.pn input:focus{border-color:var(--accent);box-shadow:0 0 0 3px light-dark(#e0ebe7,#22332e);outline:0}
+.lines{display:grid;gap:6px}.ln{display:grid;grid-template-columns:minmax(0,1fr) 110px 24px;gap:6px;align-items:center}
+.ln .money{text-align:right}
+.x{background:none;border:0;color:var(--mute);cursor:pointer;font-size:16px}
+.lk{background:none;border:0;color:var(--accent);cursor:pointer;padding:0;font-size:12px;justify-self:start}
+.chk{display:flex!important;align-items:center;gap:8px;color:var(--ink)!important;font-size:13px!important}
+.err{color:var(--returned);font-size:12px}
+.pn .ft{border-top:1px solid var(--line);padding:12px 20px;display:grid;gap:10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.btn kbd{border-color:currentColor;opacity:.6}
+.btn.p kbd{color:inherit}
+.log{font-size:12px;color:var(--mute);display:grid;gap:2px;border-top:1px solid var(--line2);padding-top:10px}
+.pn label.note{display:none}.pn label.note.on{display:grid}
+@media(max-width:760px){.rv kbd{display:none}#rvPos{display:none}.rv{inset:0;grid-template-columns:1fr;grid-template-rows:40vh minmax(0,1fr)}.doc{border-right:0;border-bottom:1px solid var(--line)}.pn .btn{height:44px}}
+
+.cap{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.th{width:44px;height:56px;object-fit:cover;border:1px solid var(--line);border-radius:4px;background:var(--side);display:block}
+.pdf{width:44px;height:56px;border:1px solid var(--line);border-radius:4px;display:grid;place-items:center;font-size:11px;color:var(--mute)}
+.cand{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line2);align-items:center}
+.cand .btn{height:28px;padding:0 12px;font-size:12px}
+.cand.best .v::after{content:" Suggested";font-weight:400;font-size:12px;color:var(--accent)}
+@media(max-width:760px){.cap .btn{height:44px}#v-receipts thead{display:none}#rRows tr.row{grid-template-columns:52px minmax(0,1fr) auto}#rRows .c-1{grid-row:1/5;grid-column:1}#rRows .c-2{grid-column:2;grid-row:1}#rRows .c-5{grid-column:2;grid-row:2}#rRows .c-4{grid-column:2;grid-row:3}#rRows .c-3{grid-column:2;grid-row:4;font-size:12px;color:var(--mute)}#rRows .c-6{grid-column:3;grid-row:1/3;align-self:center}#rRows .c-6 .undo{font-size:13px}.app{grid-template-rows:auto 1fr}body.rv-receipts .scan{display:none}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<section id="login" class="login" hidden>
+  <form id="loginForm" class="lf" autocomplete="on">
+    <h1>Card Approvals</h1>
+    <label>Work email<input id="email" type="email" required autocomplete="email"></label>
+    <button class="btn p" type="submit">Send sign-in link</button>
+    <div class="d" id="loginMsg" role="status"></div>
+  </form>
+</section>
+<div class="app" id="app" hidden>
+  <aside aria-label="Sections">
+    <div class="name">Card Approvals</div>
+    <button class="nav" data-v="queue" aria-current="page">Queue <span class="n" id="nQ"></span></button>
+    <button class="nav" data-v="receipts">Receipts <span class="n" id="nR"></span></button>
+    <button class="nav" disabled>Reconcile</button>
+    <div class="grp">Bills</div>
+    <button class="nav" disabled>Bill queue <span class="n">0</span></button>
+    <button class="nav" id="signOut" style="margin-top:8px;color:var(--mute)">Sign out</button>
+    <div class="scan"><label class="btn p" id="scanBtn" for="scanIn" hidden>Scan receipt</label><input type="file" id="scanIn" accept="image/*,application/pdf" capture="environment" multiple hidden></div>
+  </aside>
+  <main>
+   <section id="v-queue">
+    <div style="display:flex;align-items:center;gap:12px"><h1>Queue</h1><select id="per" aria-label="Period" style="height:30px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);padding:0 8px"></select></div>
+    <div class="line" id="line">Loading.</div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Filter" id="seg"></div>
+      <input class="search" id="q" type="search" placeholder="Search" aria-label="Search vendor, account, amount">
+      <span class="keys"><kbd>J</kbd> <kbd>K</kbd> move <kbd>Enter</kbd> open <kbd>A</kbd> approve <kbd>U</kbd> undo</span>
+    </div>
+    <table>
+      <thead><tr><th style="width:120px">Status</th><th>Vendor</th><th>Account</th><th style="width:110px">Receipt</th><th class="r" style="width:120px">Amount</th><th style="width:150px">QuickBooks</th><th style="width:96px"></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="foot" id="foot"></div>
+   </section>
+   <section id="v-receipts" hidden>
+    <h1>Receipts</h1>
+    <div class="line" id="rLine">Loading.</div>
+    <div class="cap" id="cap" hidden><label class="btn p" for="scanIn">Scan receipt</label><input class="search" id="capNote" type="text" placeholder="Note" aria-label="Note" maxlength="200"></div>
+    <div class="tools"><div class="seg" role="group" aria-label="Filter" id="rSeg"></div></div>
+    <table>
+      <thead><tr><th style="width:64px">Receipt</th><th style="width:150px">Uploaded</th><th>Note</th><th>Read from receipt</th><th>Match</th><th style="width:150px"></th></tr></thead>
+      <tbody id="rRows"></tbody>
+    </table>
+   </section>
+  </main>
+</div>
+
+<section class="rv" id="rv" aria-label="Review">
+  <div class="doc"><div class="bar"><button class="btn" data-r="close">Back <kbd>Esc</kbd></button><button class="btn" data-r="prev" aria-label="Previous">Previous <kbd>K</kbd></button><button class="btn" data-r="next" aria-label="Next">Next <kbd>J</kbd></button><span class="mute" id="rvPos" style="margin-left:auto;color:var(--mute);font-size:12px"></span></div><div class="view" id="rvDoc"></div></div>
+  <div class="pn"><div class="hd"><div class="t"><span id="rvV"></span><span id="rvA"></span></div><div class="d" id="rvD" style="max-width:none;white-space:normal"></div><div class="fl" id="rvF"></div></div>
+    <form class="bd" id="rvForm" autocomplete="off">
+      <label>Vendor<input name="vendor" type="text"></label>
+      <div><div style="font-size:12px;color:var(--mute);margin-bottom:4px">Account</div><div class="lines" id="rvLines"></div><button type="button" class="lk" data-r="split">Split by account</button></div>
+      <label>Memo<input name="memo" type="text" maxlength="120"></label>
+      <label class="chk"><input type="checkbox" name="noReceipt"> No receipt needed</label>
+      <label id="nrBox" class="note">Reason<input name="noReceiptNote" type="text" maxlength="200"></label>
+      <label id="noteBox" class="note"><span id="noteLbl">Note</span><input name="note" type="text" maxlength="300"></label>
+      <div class="err" id="rvErr" role="alert"></div>
+    </form>
+    <div class="ft"><div class="acts" id="rvActs"></div><div class="log" id="rvLog"></div></div>
+  </div>
+</section>
+<section class="rv" id="mv" aria-label="Match receipt">
+  <div class="doc"><div class="bar"><button class="btn" data-m="close">Back <kbd>Esc</kbd></button><span id="mvInfo" style="margin-left:auto;color:var(--mute);font-size:12px"></span></div><div class="view" id="mvDoc"></div></div>
+  <div class="pn"><div class="hd"><div class="t"><span>Match to a charge</span></div><div class="d" id="mvSub" style="max-width:none;white-space:normal"></div></div>
+    <div class="bd"><input class="search" id="mvQ" type="search" placeholder="Search vendor or amount" aria-label="Search charges" style="width:100%"><div id="mvList"></div></div>
+    <div class="ft"><div class="acts"><button class="btn" data-m="remove">Remove receipt</button></div><div class="err" id="mvErr" role="alert"></div></div>
+  </div>
+</section>
+<datalist id="acctList"></datalist>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>{const s=Math.abs(+n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});return (+n<0)?"($"+s+")":"$"+s};
+const cents=n=>Math.round((+n||0)*100);
+const mdy=iso=>{const p=String(iso||"").split("-");return p.length===3?`${p[1]}/${p[2]}/${p[0]}`:""};
+const CLIP='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M10.5 4.5 5.8 9.2a1.4 1.4 0 0 0 2 2l5-5a2.6 2.6 0 0 0-3.7-3.7l-5 5a3.8 3.8 0 0 0 5.4 5.4L13 9.4"/></svg>';
+const LABEL={review:"To review",approved:"Approved",hold:"On hold",returned:"Returned",posted:"Posted"};
+const FILTERS=[["review","To review"],["noreceipt","No receipt"],["approved","Approved"],["hold","On hold"],["posted","Posted"],["all","All"]];
+let imp=null,dec={},filter="review",q="",kb=-1,list=[],db=null,user=null,canWrite=true,busy=new Set();
+try{filter=localStorage.getItem("ca2-filter")||filter}catch(e){}
+function merged(r){const d=dec[r.id]||{};const s=r.status==="posted"?"posted":(d.status||"review");return {...r,...(d.account?{account:d.account}:{}),...(d.memo!=null?{memo:d.memo}:{}),...(d.vendor?{vendor:d.vendor}:{}),split:d.split,status:s,by:d.by,at:d.at,noReceipt:d.noReceipt||r.noReceipt,receiptId:d.receiptId||r.receiptId}}
+const hasRec=r=>!!(r.receiptFile||r.receiptId||r.noReceipt);
+function inFilter(r,f){if(f==="all")return true;if(f==="noreceipt")return r.status!=="posted"&&!hasRec(r);return r.status===f}
+function blocked(r){if(!hasRec(r))return "No receipt";if(!r.account)return "Needs account";return ""}
+function render(){
+  if(!imp)return;
+  const all=imp.rows.map(merged);
+  const counts=Object.fromEntries(FILTERS.map(([k])=>[k,all.filter(r=>inFilter(r,k)).length]));
+  $("seg").innerHTML=FILTERS.map(([k,l])=>`<button aria-pressed="${k===filter}" data-f="${k}">${l}${k==="all"?"":`<span class="n">${counts[k]}</span>`}</button>`).join("");
+  $("nQ").textContent=counts.review;
+  const rev=all.filter(r=>r.status==="review");
+  $("line").textContent=`2050 American Express. ${imp.periodLabel} through ${mdy(imp.through)}. ${rev.length} to review, ${fmt(rev.reduce((t,r)=>t+cents(r.amount),0)/100)}. Amex total ${fmt(imp.amexTotal)}.${imp.test?" Test data.":""}`;
+  list=all.filter(r=>inFilter(r,filter)).filter(r=>!q||q.split(/\s+/).every(w=>[r.vendor,r.amexDesc,r.account,r.memo,fmt(r.amount),r.amount,mdy(r.date)].join(" ").toLowerCase().includes(w)))
+    .sort((a,b)=>b.date.localeCompare(a.date)||a.vendor.localeCompare(b.vendor)||a.amount-b.amount);
+  if(kb>=list.length)kb=list.length-1;
+  if(!list.length){$("rows").innerHTML=`<tr><td colspan="7" class="empty">${filter==="review"?"No charges to review.":"No charges."}</td></tr>`;return}
+  let h="",last="";
+  list.forEach((r,i)=>{
+    if(r.date!==last){const dayTot=list.filter(x=>x.date===r.date).reduce((t,x)=>t+cents(x.amount),0);h+=`<tr class="day"><td colspan="4">${mdy(r.date)}</td><td class="r">${fmt(dayTot/100)}</td><td colspan="2" class="c-qb"></td></tr>`;last=r.date}
+    const b=blocked(r);
+    const act=r.status==="review"?`<button class="ap" data-a="approve" data-id="${esc(r.id)}" ${!canWrite||b?"disabled":""} title="${esc(b)}">Approve</button>`
+      :(r.status==="approved"||r.status==="hold"||r.status==="returned")&&canWrite?`<button class="undo" data-a="undo" data-id="${esc(r.id)}">Undo</button>`:"";
+    h+=`<tr class="row${i===kb?" kb":""}" data-i="${i}"><td class="c-st"><span class="st s-${r.status}"><i></i>${LABEL[r.status]}</span></td>
+    <td class="c-v"><div class="v">${esc(r.vendor)}</div><div class="d">${esc(r.memo?r.memo+". ":"")}${esc(r.amexDesc)}</div>${(r.flags||[]).length?`<div class="fl">${esc(r.flags.join(". "))}</div>`:""}</td>
+    <td class="c-ac acct">${r.account?esc(r.account):'<span class="need">Needs account</span>'}</td>
+    <td class="c-rc">${r.receiptFile||r.receiptId?`<span class="rec">${CLIP}Receipt</span>`:r.noReceipt?'<span class="rec">Not needed</span>':'<span class="nr">No receipt</span>'}</td>
+    <td class="c-am r amt">${fmt(r.amount)}</td>
+    <td class="c-qb qb">${esc(r.status==="approved"?"Not sent":r.qbo||"Not sent")}</td>
+    <td class="c-go r">${act}</td></tr>`});
+  $("rows").innerHTML=h;
+  const other=(imp.other||[]).reduce((t,o)=>t+cents(o.amount),0);
+  $("foot").textContent=`Not in this list: ${(imp.other||[]).length} payments, ${fmt(other/100)}. ${(imp.qboOnly||[]).length} QuickBooks entries with no Amex line. Both go to Reconcile.`;
+}
+function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",2200)}
+async function setDec(id,data){
+  if(!db||busy.has(id))return;busy.add(id);
+  try{const ref=db.collection("decisions").doc(id);if(data===null)await ref.delete();else await ref.set(data)}
+  catch(e){if(e&&e.code==="invalid_argument"){canWrite=false;render();toast("View only. Ask for Editor access.")}else toast("Not saved. Try again.")}
+  finally{busy.delete(id)}
+}
+async function uid(){try{return user?await user.id():null}catch(e){return null}}
+async function approve(id){const r=imp.rows.map(merged).find(x=>x.id===id);if(!r||r.status!=="review"||blocked(r))return;
+  dec[id]={...(dec[id]||{}),status:"approved",by:await uid(),at:new Date().toISOString()};render();await setDec(id,dec[id]);toast(`Approved. ${r.vendor} ${fmt(r.amount)}`)}
+async function undo(id){const keep={...(dec[id]||{})};delete keep.status;delete keep.by;delete keep.at;
+  const empty=!Object.keys(keep).length;dec[id]=empty?undefined:keep;if(empty)delete dec[id];render();await setDec(id,empty?null:keep);toast("Undone")}
+document.addEventListener("click",e=>{
+  const f=e.target.closest("[data-f]");if(f){filter=f.dataset.f;kb=-1;try{localStorage.setItem("ca2-filter",filter)}catch(x){}render();return}
+  const a=e.target.closest("[data-a]");if(!a)return;
+  if(a.dataset.a==="approve")approve(a.dataset.id);
+  if(a.dataset.a==="undo")undo(a.dataset.id);
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&open>=0){closeRv();return}
+  if(view!=="queue"||mopen>=0)return;
+  if(e.target.matches("input,select,textarea")||e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(open>=0){if(k==="j")openRv(open+1);else if(k==="k")openRv(open-1);else if(k==="a")act("approve");else if(k==="h")act("hold");else if(k==="r")act("return");else if(k==="u"&&list[open]&&list[open].status!=="review"&&list[open].status!=="posted")act("reopen");else return;e.preventDefault();return}
+  if(e.key==="Enter"&&list[kb]){openRv(kb);e.preventDefault();return}
+  if(k==="j"||k==="k"){kb=Math.max(0,Math.min(list.length-1,kb+(k==="j"?1:-1)));render();document.querySelector("tr.row.kb")?.scrollIntoView({block:"nearest"});e.preventDefault()}
+  if(k==="a"&&list[kb])approve(list[kb].id);
+  if(k==="u"&&list[kb])undo(list[kb].id);
+  if(k==="/"){$("q").focus();e.preventDefault()}
+});
+
+let ACCTS=[],open=-1,pending=null;
+
+const lineH=(l,n)=>`<div class="ln"><input list="acctList" name="acct" value="${esc(l.account||"")}" aria-label="Account"><input class="money" name="amt" inputmode="decimal" value="${(+l.amount||0).toFixed(2)}" aria-label="Amount" ${n<2?"readonly":""}><button type="button" class="x" data-r="del" aria-label="Remove line" ${n<2?"hidden":""}>×</button></div>`;
+function openRv(i){if(i<0||i>=list.length)return;open=i;pending=null;const r=list[i];kb=i;
+  $("rv").classList.add("open");$("rvPos").textContent=`${i+1} of ${list.length}`;
+  $("rvV").textContent=r.vendor;$("rvA").textContent=fmt(r.amount);
+  $("rvD").textContent=`${mdy(r.date)}. ${r.amexDesc}`;$("rvF").textContent=(r.flags||[]).join(". ");
+  const doc=$("rvDoc");
+  if(r.receiptId&&okId(r.receiptId))doc.innerHTML=/\.pdf$/i.test(r.receiptId)?`<div class="none"><a href="${esc(src(r.receiptId))}" target="_blank" rel="noopener">Open PDF</a></div>`:`<img src="${esc(src(r.receiptId))}" alt="Receipt">`;
+  else if(r.receiptFile)doc.innerHTML=`<div class="none"><div>${esc(r.receiptFile)}</div><div>Filed in SharePoint. Image loads on the next run.</div></div>`;
+  else doc.innerHTML=`<div class="none"><div>No receipt.</div>${$("scanBtn").hidden?"":`<button class="btn" data-r="attach">Upload receipt</button>`}</div>`;
+  const f=$("rvForm"),d=dec[r.id]||{};
+  f.vendor.value=r.vendor;f.memo.value=r.memo||"";f.noReceipt.checked=!!r.noReceipt;f.noReceiptNote.value=d.noReceiptNote||r.noReceiptNote||"";
+  $("nrBox").classList.toggle("on",f.noReceipt.checked);$("noteBox").classList.remove("on");f.note.value="";
+  const L=d.split&&d.split.length?d.split:[{account:r.account,amount:r.amount}];
+  $("rvLines").innerHTML=L.map(l=>lineH(l,L.length)).join("");
+  $("rvErr").textContent="";
+  const ro=r.status==="posted"||!canWrite;for(const el of f.elements)el.disabled=ro;
+  $("rvActs").innerHTML=r.status==="posted"?`<span class="mute" style="color:var(--mute)">Posted. ${esc(r.qbo||"")}</span>`:
+    r.status==="review"?`<button class="btn p" data-r="approve">Approve <kbd>A</kbd></button><button class="btn" data-r="hold">Hold <kbd>H</kbd></button><button class="btn" data-r="return">Return <kbd>R</kbd></button>`:
+    `<span style="color:var(--ink2)">${LABEL[r.status]}</span><button class="btn" data-r="reopen">Undo <kbd>U</kbd></button>`;
+  const log=[...(d.log||[])];if(r.status==="posted")log.unshift({t:"",w:r.qbo||"In QuickBooks"});
+  $("rvLog").innerHTML=[`Amex ${esc(mdy(r.date))} ${esc(fmt(r.amount))}. Imported from the Amex export`,...log.map(e=>`${esc(e.t?new Date(e.t).toLocaleString("en-US",{month:"2-digit",day:"2-digit",year:"numeric",hour:"numeric",minute:"2-digit"}):"")} ${esc(e.w)}${e.by?" by "+esc(who(e.by)):""}`)].map(x=>`<div>${x}</div>`).join("");
+  render();
+}
+function closeRv(){open=-1;$("rv").classList.remove("open");render();document.querySelector("tr.row.kb")?.scrollIntoView({block:"nearest"})}
+function readRv(r){const f=$("rvForm");
+  const accts=[...f.querySelectorAll("[name=acct]")].map(i=>i.value.trim()),amts=[...f.querySelectorAll("[name=amt]")].map(i=>+String(i.value).replace(/[$,()]/g,""));
+  const split=accts.map((a,i)=>({account:a,amount:accts.length<2?r.amount:Math.round(amts[i]*100)/100}));
+  const err=[];const tot=split.reduce((t,l)=>t+cents(l.amount),0);
+  if(split.some(l=>!l.account))err.push("Account required.");
+  else if(ACCTS.length&&split.some(l=>!ACCTS.includes(l.account)&&l.account!==r.account))err.push("Pick an account from the list.");
+  if(tot!==cents(r.amount))err.push(`Lines total ${fmt(tot/100)}. Charge is ${fmt(r.amount)}.`);
+  if(f.noReceipt.checked&&!f.noReceiptNote.value.trim())err.push("Reason required for no receipt.");
+  return {err,data:{vendor:f.vendor.value.trim()||r.vendor,memo:f.memo.value.trim(),account:split[0].account,split:split.length>1?split:null,noReceipt:f.noReceipt.checked,noReceiptNote:f.noReceiptNote.value.trim()}}}
+async function act(kind){const r=list[open];if(!r)return;const f=$("rvForm");
+  if(kind==="reopen"){await undo(r.id);openRv(open);return}
+  if((kind==="hold"||kind==="return")&&pending!==kind){pending=kind;$("noteBox").classList.add("on");$("noteLbl").textContent=kind==="hold"?"Hold note":"Return note. Required";f.note.focus();
+    $("rvActs").innerHTML=`<button class="btn p" data-r="${kind}">${kind==="hold"?"Hold":"Return"}</button><button class="btn" data-r="cancel">Cancel</button>`;return}
+  const {err,data}=readRv(r);
+  if(kind==="approve"){if(!(r.receiptFile||r.receiptId||data.noReceipt))err.push("Receipt required, or mark No receipt needed.")}
+  if(kind==="return"&&!f.note.value.trim())err.push("Return note required.");
+  if(err.length&&kind!=="hold"){$("rvErr").textContent=err.join(" ");return}
+  const by=await uid(),t=new Date().toISOString();const d=dec[r.id]||{};
+  const what={approve:"Approved",hold:"Put on hold",return:"Returned"}[kind]+(f.note.value.trim()?`: ${f.note.value.trim()}`:"");
+  const changed=[];if(data.account!==r.account||data.split)changed.push("coding");if(data.memo!==(r.memo||""))changed.push("memo");if(data.vendor!==r.vendor)changed.push("vendor");
+  const nd={...d,...data,status:{approve:"approved",hold:"hold",return:"returned"}[kind],by,at:t,note:f.note.value.trim(),log:[...(d.log||[]),...(changed.length?[{t,by,w:"Changed "+changed.join(", ")}]:[]),{t,by,w:what}]};
+  dec[r.id]=nd;const next=open;await setDec(r.id,nd);toast(`${what.split(":")[0]}. ${r.vendor} ${fmt(r.amount)}`);
+  render();if(filter!=="all"&&list.length){openRv(Math.min(next,list.length-1))}else if(!list.length)closeRv();else openRv(next)}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-r]");if(!b)return;const k=b.dataset.r;
+  if(k==="close")closeRv();else if(k==="prev")openRv(open-1);else if(k==="next")openRv(open+1);
+  else if(k==="split"){const L=$("rvLines");L.insertAdjacentHTML("beforeend",lineH({account:"",amount:0},2));for(const i of L.querySelectorAll("[name=amt]"))i.readOnly=false;for(const x of L.querySelectorAll(".x"))x.hidden=false}
+  else if(k==="del"){b.closest(".ln").remove();const L=$("rvLines");if(L.children.length<2){L.querySelector("[name=amt]").readOnly=true;L.querySelector("[name=amt]").value=Math.abs(list[open].amount).toFixed(2);L.querySelector(".x").hidden=true}}
+  else if(k==="attach"){$("scanIn").dataset.for=list[open].id;$("scanIn").click()}
+  else if(k==="cancel"){openRv(open)}
+  else act(k)});
+document.addEventListener("click",e=>{const img=e.target.closest("#rvDoc img");if(img)img.classList.toggle("zoom")});
+document.addEventListener("change",e=>{if(e.target.name==="noReceipt")$("nrBox").classList.toggle("on",e.target.checked)});
+$("rows").addEventListener("click",e=>{if(e.target.closest("button"))return;const tr=e.target.closest("tr.row");if(tr)openRv(+tr.dataset.i)});
+
+
+let view="queue",rec=[],rf="new",mopen=-1,rlist=[];
+const RF=[["new","Waiting"],["matched","Matched"],["all","All"]];
+const okId=id=>typeof id==="string"&&/^[A-Za-z0-9_./-]{3,200}$/.test(id)&&!id.includes("..");
+function who(id){return id&&id===myId?"You":(names[String(id||"").toLowerCase()]||String(id||"").split("@")[0]||"Someone")}
+let myId=null,names={};
+function thumb(x){return okId(x.assetId)?(x.type==="application/pdf"?`<span class="pdf">PDF</span>`:`<img class="th" src="${esc(src(x.assetId))}" alt="Receipt" loading="lazy">`):`<span class="pdf">None</span>`}
+function setView(v){view=v;for(const b of document.querySelectorAll("[data-v]"))b.toggleAttribute("aria-current",b.dataset.v===v),b.dataset.v===v&&b.setAttribute("aria-current","page");
+  $("v-queue").hidden=v!=="queue";document.body.classList.toggle("rv-receipts",v==="receipts");$("v-receipts").hidden=v!=="receipts";try{localStorage.setItem("ca2-view",v)}catch(e){}render();renderR()}
+function chargeOf(id){return imp?imp.rows.map(merged).find(r=>r.id===id):null}
+function renderR(){
+  const waiting=rec.filter(x=>x.status!=="matched"&&x.status!=="filed");
+  $("nR").textContent=waiting.length||"";
+  if(view!=="receipts")return;
+  $("cap").hidden=$("scanBtn").hidden;
+  $("rLine").textContent=`${waiting.length} waiting. Exact matches on amount and date attach on the next run.`;
+  const cnt={new:waiting.length,matched:rec.length-waiting.length,all:rec.length};
+  $("rSeg").innerHTML=RF.map(([k,l])=>`<button aria-pressed="${k===rf}" data-rf="${k}">${l}${k==="all"?"":`<span class="n">${cnt[k]}</span>`}</button>`).join("");
+  rlist=rec.filter(x=>rf==="all"||(rf==="new"?(x.status!=="matched"&&x.status!=="filed"):(x.status==="matched"||x.status==="filed"))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  if(!rlist.length){$("rRows").innerHTML=`<tr><td colspan="6" class="empty">${rf==="new"?"No receipts waiting.":"No receipts."}</td></tr>`;return}
+  $("rRows").innerHTML=rlist.map((x,i)=>{const c=x.chargeId?chargeOf(x.chargeId):null,sg=!c&&x.suggest?chargeOf(x.suggest):null,rd=x.read||{};
+    return `<tr class="row" data-ri="${i}"><td class="c-1">${thumb(x)}</td><td class="c-2"><div>${esc(mdy(String(x.at||"").slice(0,10)))}</div><div class="d">${esc(who(x.by))}</div></td><td class="c-3">${esc(x.note||"")}</td>
+    <td class="c-4">${rd.amount!=null?`<div>${esc(rd.vendor||"")}</div><div class="d">${esc(mdy(rd.date||""))} ${fmt(rd.amount)}</div>`:'<span class="d">Read on next run</span>'}</td>
+    <td class="c-5">${c?`<div class="v">${esc(c.vendor)} ${fmt(c.amount)}</div><div class="d">${esc(mdy(c.date))}${x.status==="filed"?". Filed to SharePoint":""}</div>`:sg?`<div>${esc(sg.vendor)} ${fmt(sg.amount)}</div><div class="d">Suggested. ${esc(mdy(sg.date))}</div>`:'<span class="d">Not matched</span>'}</td>
+    <td class="r c-6">${!c&&sg&&canWrite?`<button class="ap" data-m="attach" data-ri="${i}" data-cid="${esc(sg.id)}">Attach</button>`:!c?`<button class="undo" data-m="open" data-ri="${i}">Match</button>`:""}</td></tr>`}).join("");
+}
+function openM(i){const x=rlist[i];if(!x)return;mopen=i;$("mv").classList.add("open");
+  $("mvDoc").innerHTML=okId(x.assetId)?(x.type==="application/pdf"?`<div class="none"><a href="${esc(src(x.assetId))}" target="_blank" rel="noopener">Open PDF</a></div>`:`<img src="${esc(src(x.assetId))}" alt="Receipt">`):`<div class="none">No image.</div>`;
+  $("mvInfo").textContent=`${mdy(String(x.at||"").slice(0,10))}. ${who(x.by)}${x.note?". "+x.note:""}`;
+  const rd=x.read||{};$("mvSub").textContent=rd.amount!=null?`Read from receipt: ${rd.vendor||""} ${mdy(rd.date||"")} ${fmt(rd.amount)}`:"Not read yet. Search the charges.";
+  $("mvQ").value=rd.amount!=null?Math.abs(rd.amount).toFixed(2):"";$("mvErr").textContent="";listM()}
+function listM(){const x=rlist[mopen];if(!x)return;const qq=$("mvQ").value.trim().toLowerCase();const rd=x.read||{};
+  let c=imp.rows.map(merged).filter(r=>r.status!=="posted"&&!r.receiptFile&&!r.receiptId);
+  if(qq)c=c.filter(r=>qq.split(/\s+/).every(w=>[r.vendor,r.amexDesc,fmt(r.amount),Math.abs(r.amount).toFixed(2),mdy(r.date)].join(" ").toLowerCase().includes(w)));
+  const score=r=>(rd.amount!=null?Math.abs(cents(r.amount)-cents(rd.amount)):0)+(rd.date?Math.abs(new Date(r.date)-new Date(rd.date))/864e5*100:0);
+  c.sort((a,b)=>score(a)-score(b)||b.date.localeCompare(a.date));
+  $("mvList").innerHTML=c.length?c.slice(0,40).map((r,i)=>`<div class="cand${(x.suggest===r.id)||(i===0&&rd.amount!=null&&cents(r.amount)===cents(rd.amount))?" best":""}"><div><div class="v">${esc(r.vendor)}</div><div class="d">${esc(mdy(r.date))}. ${esc(r.amexDesc)}</div></div><div style="display:flex;gap:10px;align-items:center"><span>${fmt(r.amount)}</span><button class="btn" data-m="attach" data-cid="${esc(r.id)}" ${canWrite?"":"disabled"}>Attach</button></div></div>`).join(""):`<div class="empty">No open charges match.</div>`}
+function closeM(){mopen=-1;$("mv").classList.remove("open")}
+async function attach(x,cid){if(!x||!cid||!db)return;const r=chargeOf(cid);if(!r)return;if(r.receiptFile||r.receiptId){toast("That charge already has a receipt.");return}
+  const by=await uid(),t=new Date().toISOString(),d=dec[cid]||{};
+  const nd={...d,receiptId:x.assetId,receiptDoc:x.id,needsFiling:true,log:[...(d.log||[]),{t,by,w:"Receipt attached"}]};
+  dec[cid]=nd;await setDec(cid,nd);
+  try{await db.collection("receipts").doc(x.id).update({status:"matched",chargeId:cid,matchedBy:by,matchedAt:t})}catch(e){toast("Not saved. Try again.");return}
+  toast(`Attached to ${r.vendor} ${fmt(r.amount)}`);closeM()}
+document.addEventListener("click",async e=>{
+  const v=e.target.closest("[data-v]");if(v){setView(v.dataset.v);return}
+  const f=e.target.closest("[data-rf]");if(f){rf=f.dataset.rf;renderR();return}
+  const m=e.target.closest("[data-m]");
+  if(m){const k=m.dataset.m;
+    if(k==="close")closeM();
+    else if(k==="open")openM(+m.dataset.ri);
+    else if(k==="attach")await attach(mopen>=0?rlist[mopen]:rlist[+m.dataset.ri],m.dataset.cid);
+    else if(k==="remove"){const x=rlist[mopen];if(!x)return;if(m.dataset.sure!=="1"){m.dataset.sure="1";m.textContent="Confirm remove";return}
+      try{await db.collection("receipts").doc(x.id).delete();toast("Receipt removed");closeM()}catch(er){$("mvErr").textContent="Not removed."}}
+    return}
+  const tr=e.target.closest("#rRows tr.row");if(tr&&!e.target.closest("button")){openM(+tr.dataset.ri)}
+});
+$("mvQ").addEventListener("input",listM);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&mopen>=0){closeM();e.stopPropagation()}},true);
+
+$("q").addEventListener("input",e=>{q=e.target.value.trim().toLowerCase();kb=-1;render()});
+$("scanIn").addEventListener("change",async e=>{
+  const files=[...e.target.files];e.target.value="";let assets=null;assets=SBX.assets;
+  if(!assets||!db||!files.length)return;let n=0;const by=await uid();
+  const forId=$("scanIn").dataset.for||"";$("scanIn").dataset.for="";
+  for(const f of files){try{const up=await assets.upload(f,f.type?undefined:{type:"image/jpeg"});const t=new Date().toISOString();if(forId){const d=dec[forId]||{};dec[forId]={...d,receiptId:up.id,needsFiling:true,log:[...(d.log||[]),{t,by,w:"Receipt uploaded"}]};await setDec(forId,dec[forId]);if(open>=0)openRv(open)}else await db.collection("receipts").add({assetId:up.id,type:up.contentType,by,at:t,status:"new",note:($("capNote").value||"").trim().slice(0,200)});n++}catch(x){toast(x&&x.code==="too_large"?"File over 20 MB.":"Upload failed.");return}}
+  $("capNote").value="";toast(`${n} receipt${n>1?"s":""} uploaded`)});
+(async()=>{
+  const sb=window.supabase.createClient("https://bywycyqrdblcfbicnuxc.supabase.co","sb_publishable_VxrbTt2YWf7JBz-78N1DhQ_EaxGNXI2",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  window.SB=sb;
+  const URLS={},pend=new Set();
+  window.src=p=>{if(!okId(p))return "";if(URLS[p])return URLS[p];if(!pend.has(p)){pend.add(p);sb.storage.from("receipts").createSignedUrl(p,3600).then(({data})=>{pend.delete(p);if(data&&data.signedUrl){URLS[p]=data.signedUrl;render();renderR();if(open>=0)openRv(open)}})}return ""};
+  const showLogin=m=>{$("login").hidden=false;$("app").hidden=true;$("loginMsg").textContent=m||""};
+  $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase();if(!em)return;
+    $("loginMsg").textContent="Sending.";const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
+    $("loginMsg").textContent=error?("Not sent. "+error.message):"Check your email for the sign-in link."});
+  $("signOut").addEventListener("click",async()=>{await sb.auth.signOut();location.reload()});
+  let {data:{session}}=await sb.auth.getSession();
+  if(!session){showLogin();sb.auth.onAuthStateChange((ev,ss)=>{if(ss&&ev==="SIGNED_IN")location.reload()});return}
+  const me=session.user.email.toLowerCase();myId=me;
+  const {data:allow}=await sb.from("allowed_users").select("email,display_name");
+  if(!allow||!allow.some(a=>a.email.toLowerCase()===me)){showLogin(`${me} does not have access.`);await sb.auth.signOut();return}
+  for(const a of allow)names[a.email.toLowerCase()]=a.display_name;
+  $("login").hidden=true;$("app").hidden=false;
+  user={id:async()=>me};
+  // decisions and receipts adapters
+  const decToRow=(id,d)=>({line_id:id,data:d,status:d.status||null,vendor:d.vendor||null,account:d.account||null,split:d.split||null,memo:d.memo??null,no_receipt:d.noReceipt??null,no_receipt_note:d.noReceiptNote||null,note:d.note||null,receipt_path:d.receiptId||null,needs_filing:!!d.needsFiling,by_email:d.by||null,at:d.at||null,log:d.log||[],updated_at:new Date().toISOString()});
+  const recFromRow=r=>({id:r.id,assetId:r.path,type:r.content_type,by:r.by_email,at:r.at,status:r.status,note:r.note,read:r.read,suggest:r.suggest,chargeId:r.line_id,matchedBy:r.matched_by,matchedAt:r.matched_at});
+  const recToRow=d=>{const o={};if("assetId" in d)o.path=d.assetId;if("type" in d)o.content_type=d.type;if("status" in d)o.status=d.status;if("note" in d)o.note=d.note;if("chargeId" in d)o.line_id=d.chargeId;if("matchedBy" in d)o.matched_by=d.matchedBy;if("matchedAt" in d)o.matched_at=d.matchedAt;if("at" in d)o.at=d.at;return o};
+  const chk=({error})=>{if(error)throw {code:error.code==="42501"?"invalid_argument":"unavailable",message:error.message}};
+  db={collection:name=>({
+    doc:id=>({
+      set:async d=>{if(name==="decisions")chk(await sb.from("decisions").upsert(decToRow(id,d)))},
+      delete:async()=>{if(name==="decisions")chk(await sb.from("decisions").delete().eq("line_id",id));else chk(await sb.from("receipts").delete().eq("id",id))},
+      update:async d=>{if(name==="receipts")chk(await sb.from("receipts").update(recToRow(d)).eq("id",id))}}),
+    add:async d=>{if(name==="receipts")chk(await sb.from("receipts").insert(recToRow(d)))}})};
+  window.SBX={assets:{upload:async(f,o)=>{const ext=(f.name&&f.name.includes(".")?f.name.split(".").pop():(f.type==="application/pdf"?"pdf":"jpg")).toLowerCase().replace(/[^a-z0-9]/g,"");
+    const path=`${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}.${ext||"jpg"}`;
+    if(f.size>20971520)throw {code:"too_large"};
+    const {error}=await sb.storage.from("receipts").upload(path,f,{contentType:(o&&o.type)||f.type||"image/jpeg",upsert:false});if(error)throw {code:"upstream_error",message:error.message};
+    return {id:path,contentType:(o&&o.type)||f.type||"image/jpeg"}}}};
+  $("scanBtn").hidden=false;
+  // accounts
+  {const {data}=await sb.from("accounts").select("name").order("name");ACCTS=(data||[]).map(x=>x.name);$("acctList").innerHTML=ACCTS.map(x=>`<option value="${esc(x)}">`).join("")}
+  // periods and lines
+  const {data:P}=await sb.from("periods").select("*").order("id");
+  if(!P||!P.length){$("line").textContent="No Amex data loaded.";return}
+  let pid=P[P.length-1].id;try{const s=localStorage.getItem("ca3-period");if(P.some(x=>x.id===s))pid=s}catch(e){}
+  $("per").innerHTML=P.map(x=>`<option value="${esc(x.id)}"${x.id===pid?" selected":""}>${esc(x.label)}</option>`).join("");
+  const loadP=async id=>{const p=P.find(x=>x.id===id);const {data:L,error}=await sb.from("lines").select("*").eq("period_id",id);
+    if(error){$("line").textContent="Amex data not found.";return}
+    imp={periodLabel:p.label,through:p.through,amexTotal:+p.amex_total,test:p.is_test,other:p.other||[],qboOnly:p.qbo_only||[],
+      rows:L.map(r=>({id:r.id,date:r.date,amexDesc:r.amex_desc,vendor:r.vendor,amount:+r.amount,account:r.account,memo:r.memo,receiptFile:r.receipt_file,flags:r.flags||[],status:r.import_status,qbo:r.qbo,qboId:r.qbo_id,noReceipt:r.no_receipt,noReceiptNote:r.no_receipt_note}))};
+    kb=-1;render();renderR()};
+  $("per").addEventListener("change",async e=>{try{localStorage.setItem("ca3-period",e.target.value)}catch(x){}await loadP(e.target.value)});
+  const loadDec=async()=>{const {data}=await sb.from("decisions").select("line_id,data");dec={};for(const d of data||[])dec[d.line_id]=d.data||{};render();renderR()};
+  const loadRec=async()=>{const {data}=await sb.from("receipts").select("*").order("at",{ascending:false});rec=(data||[]).map(recFromRow);renderR()};
+  await loadP(pid);await loadDec();await loadRec();
+  try{const v=localStorage.getItem("ca2-view");if(v==="receipts")view=v}catch(e){}
+  setView(view);
+  sb.channel("live").on("postgres_changes",{event:"*",schema:"public",table:"decisions"},()=>loadDec()).on("postgres_changes",{event:"*",schema:"public",table:"receipts"},()=>loadRec()).subscribe();
+})();
+}
+</script>
+</body>
+</html>
