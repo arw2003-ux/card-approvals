@@ -29,6 +29,7 @@ aside{background:var(--side);border-right:1px solid var(--line);padding:16px 10p
 .grp{font-size:12px;color:var(--mute);padding:18px 10px 6px}
 .scan{margin-top:auto}
 .login{min-height:100vh;display:grid;place-items:center;padding:24px}
+[hidden]{display:none!important}
 .lf{width:min(360px,100%);display:grid;gap:12px}
 .lf label{display:grid;gap:4px;font-size:12px;color:var(--mute)}
 .lf input{height:36px;border:1px solid var(--line);border-radius:4px;padding:0 10px;background:var(--bg);color:var(--ink);font-size:16px}
@@ -139,8 +140,16 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
   <form id="loginForm" class="lf" autocomplete="on">
     <h1>Card Approvals</h1>
     <label>Work email<input id="email" type="email" required autocomplete="email"></label>
-    <button class="btn p" type="submit">Send sign-in link</button>
+    <button class="btn p" type="submit">Send code</button>
     <div class="d" id="loginMsg" role="status"></div>
+  </form>
+  <form id="codeForm" class="lf" hidden>
+    <h1>Enter code</h1>
+    <div class="d" id="codeTo"></div>
+    <label>Code<input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required></label>
+    <button class="btn p" type="submit">Sign in</button>
+    <button class="btn" type="button" id="codeBack">Use a different email</button>
+    <div class="d" id="codeMsg" role="status"></div>
   </form>
 </section>
 <div class="app" id="app" hidden>
@@ -416,8 +425,14 @@ $("scanIn").addEventListener("change",async e=>{
   window.src=p=>{if(!okId(p))return "";if(URLS[p])return URLS[p];if(!pend.has(p)){pend.add(p);sb.storage.from("receipts").createSignedUrl(p,3600).then(({data})=>{pend.delete(p);if(data&&data.signedUrl){URLS[p]=data.signedUrl;render();renderR();if(open>=0)openRv(open)}})}return ""};
   const showLogin=m=>{$("login").hidden=false;$("app").hidden=true;$("loginMsg").textContent=m||""};
   $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase();if(!em)return;
-    $("loginMsg").textContent="Sending.";const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
-    $("loginMsg").textContent=error?("Not sent. "+error.message):"Check your email for the sign-in link."});
+    $("loginMsg").textContent="Sending.";const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true}});
+    if(error){$("loginMsg").textContent="Not sent. "+error.message;return}
+    $("loginMsg").textContent="";$("loginForm").hidden=true;$("codeForm").hidden=false;$("codeTo").textContent="Code sent to "+em;$("code").value="";$("code").focus()});
+  $("codeBack").addEventListener("click",()=>{$("codeForm").hidden=true;$("loginForm").hidden=false;$("codeMsg").textContent=""});
+  $("codeForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase(),tk=$("code").value.replace(/\D/g,"");if(!tk)return;
+    $("codeMsg").textContent="Checking.";const {error}=await sb.auth.verifyOtp({email:em,token:tk,type:"email"});
+    if(error){$("codeMsg").textContent="Code did not work. "+error.message;return}
+    location.reload()});
   $("signOut").addEventListener("click",async()=>{await sb.auth.signOut();location.reload()});
   let {data:{session}}=await sb.auth.getSession();
   if(!session){showLogin();sb.auth.onAuthStateChange((ev,ss)=>{if(ss&&ev==="SIGNED_IN")location.reload()});return}
