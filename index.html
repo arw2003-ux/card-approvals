@@ -139,17 +139,11 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
 <section id="login" class="login" hidden>
   <form id="loginForm" class="lf" autocomplete="on">
     <h1>Card Approvals</h1>
-    <label>Work email<input id="email" type="email" required autocomplete="email"></label>
-    <button class="btn p" type="submit">Send code</button>
-    <div class="d" id="loginMsg" role="status"></div>
-  </form>
-  <form id="codeForm" class="lf" hidden>
-    <h1>Enter code</h1>
-    <div class="d" id="codeTo"></div>
-    <label>Code<input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required></label>
+    <label>Work email<input id="email" type="email" required autocomplete="username"></label>
+    <label>PIN<input id="pin" type="password" required autocomplete="current-password" minlength="6"></label>
     <button class="btn p" type="submit">Sign in</button>
-    <button class="btn" type="button" id="codeBack">Use a different email</button>
-    <div class="d" id="codeMsg" role="status"></div>
+    <button class="btn" type="button" id="linkBtn">Email me a sign-in link</button>
+    <div class="d" id="loginMsg" role="status"></div>
   </form>
 </section>
 <div class="app" id="app" hidden>
@@ -425,15 +419,13 @@ $("scanIn").addEventListener("change",async e=>{
   window.src=p=>{if(!okId(p))return "";if(URLS[p])return URLS[p];if(!pend.has(p)){pend.add(p);sb.storage.from("receipts").createSignedUrl(p,3600).then(({data})=>{pend.delete(p);if(data&&data.signedUrl){URLS[p]=data.signedUrl;render();renderR();if(open>=0)openRv(open)}})}return ""};
   const hp=new URLSearchParams(location.hash.slice(1)+"&"+location.search.slice(1)),herr=hp.get("error_description");
   const showLogin=m=>{$("login").hidden=false;$("app").hidden=true;$("loginMsg").textContent=m||""};
-  $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase();if(!em)return;
-    $("loginMsg").textContent="Sending.";const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
-    if(error){$("loginMsg").textContent="Not sent. "+error.message;return}
-    $("loginMsg").textContent="";$("loginForm").hidden=true;$("codeForm").hidden=false;$("codeTo").textContent="Sent to "+em+". Enter the code, or click the link in the email.";$("code").value="";$("code").focus()});
-  $("codeBack").addEventListener("click",()=>{$("codeForm").hidden=true;$("loginForm").hidden=false;$("codeMsg").textContent=""});
-  $("codeForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase(),tk=$("code").value.replace(/\D/g,"");if(!tk)return;
-    $("codeMsg").textContent="Checking.";const {error}=await sb.auth.verifyOtp({email:em,token:tk,type:"email"});
-    if(error){$("codeMsg").textContent="Code did not work. "+error.message;return}
+  $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase(),pw=$("pin").value;if(!em||!pw)return;
+    $("loginMsg").textContent="Checking.";const {error}=await sb.auth.signInWithPassword({email:em,password:pw});
+    if(error){$("loginMsg").textContent="Email or PIN did not match.";$("pin").value="";return}
     location.reload()});
+  $("linkBtn").addEventListener("click",async()=>{const em=$("email").value.trim().toLowerCase();if(!em){$("loginMsg").textContent="Enter your email first.";return}
+    $("loginMsg").textContent="Sending.";const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:false}});
+    $("loginMsg").textContent=error?("Not sent. "+error.message):"Check your email and open the link in this browser."});
   $("signOut").addEventListener("click",async()=>{await sb.auth.signOut();location.reload()});
   let {data:{session}}=await sb.auth.getSession();
   if(!session){showLogin(herr?("Link did not work: "+herr+". Send a new one."):"");sb.auth.onAuthStateChange((ev,ss)=>{if(ss&&ev==="SIGNED_IN")location.reload()});return}
