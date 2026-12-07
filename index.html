@@ -132,6 +132,26 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
 .cand .btn{height:28px;padding:0 12px;font-size:12px}
 .cand.best .v::after{content:" Suggested";font-weight:400;font-size:12px;color:var(--accent)}
 @media(max-width:760px){.cap .btn{height:44px}#v-receipts thead{display:none}#rRows tr.row{grid-template-columns:52px minmax(0,1fr) auto}#rRows .c-1{grid-row:1/5;grid-column:1}#rRows .c-2{grid-column:2;grid-row:1}#rRows .c-5{grid-column:2;grid-row:2}#rRows .c-4{grid-column:2;grid-row:3}#rRows .c-3{grid-column:2;grid-row:4;font-size:12px;color:var(--mute)}#rRows .c-6{grid-column:3;grid-row:1/3;align-self:center}#rRows .c-6 .undo{font-size:13px}.app{grid-template-rows:auto 1fr}body.rv-receipts .scan{display:none}}
+/* Submit sheet */
+.sheet{position:fixed;inset:0;background:light-dark(rgba(31,35,40,.32),rgba(0,0,0,.5));display:none;align-items:center;justify-content:center;z-index:7;padding:16px}
+.sheet.open{display:flex}
+.sh{background:var(--bg);border:1px solid var(--line);border-radius:6px;width:min(440px,100%);max-height:100%;overflow:auto;padding:20px;display:grid;gap:14px}
+.sh label{display:grid;gap:4px;font-size:12px;color:var(--mute)}
+.sh select,.sh input[type=text],.sh textarea{border:1px solid var(--line);border-radius:4px;padding:6px 10px;background:var(--bg);color:var(--ink);font-size:16px;width:100%}
+.sh select,.sh input[type=text]{height:38px}
+.sh textarea{min-height:72px;resize:vertical;font:inherit;font-size:16px}
+.pick{display:flex;gap:8px;flex-wrap:wrap}.pick .btn{height:40px;flex:1}
+.prev{display:flex;gap:8px;flex-wrap:wrap}.prev .it{position:relative}.prev .th{width:64px;height:80px}.prev .x{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:12px;line-height:20px;padding:0}
+.sh .acts .btn{height:40px}
+/* Reconcile */
+.rc{display:grid;gap:28px;max-width:860px}
+.rc h2{font-size:14px;font-weight:600;margin-bottom:8px}
+.tie td{padding:7px 10px;border-bottom:1px solid var(--line2)}.tie td.r{width:160px}
+.tie tr.tot td{font-weight:600;border-top:1px solid var(--line)}.tie tr.diff td{font-weight:600}
+.tie .ok{color:var(--posted)}.tie .bad{color:var(--returned)}
+.tie input{height:28px;width:140px;text-align:right;border:1px solid var(--line);border-radius:4px;padding:0 8px;background:var(--bg)}
+.sm{font-size:12px;color:var(--mute)}
+.lg td,.lg th{padding:6px 10px;border-bottom:1px solid var(--line2);font-size:12px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
@@ -151,11 +171,11 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
     <div class="name">Card Approvals</div>
     <button class="nav" data-v="queue" aria-current="page">Queue <span class="n" id="nQ"></span></button>
     <button class="nav" data-v="receipts">Receipts <span class="n" id="nR"></span></button>
-    <button class="nav" disabled>Reconcile</button>
+    <button class="nav" data-v="rec">Reconcile</button>
     <div class="grp">Bills</div>
     <button class="nav" disabled>Bill queue <span class="n">0</span></button>
     <button class="nav" id="signOut" style="margin-top:8px;color:var(--mute)">Sign out</button>
-    <div class="scan"><label class="btn p" id="scanBtn" for="scanIn" hidden>Scan receipt</label><input type="file" id="scanIn" accept="image/*,application/pdf" capture="environment" multiple hidden></div>
+    <div class="scan"><button class="btn p" id="scanBtn" data-s="open" hidden>Scan receipt</button><input type="file" id="scanIn" accept="image/*,application/pdf" multiple hidden></div>
   </aside>
   <main>
    <section id="v-queue">
@@ -175,12 +195,27 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
    <section id="v-receipts" hidden>
     <h1>Receipts</h1>
     <div class="line" id="rLine">Loading.</div>
-    <div class="cap" id="cap" hidden><label class="btn p" for="scanIn">Scan receipt</label><input class="search" id="capNote" type="text" placeholder="Note" aria-label="Note" maxlength="200"></div>
+    <div class="cap" id="cap" hidden><button class="btn p" data-s="open">Scan receipt</button></div>
     <div class="tools"><div class="seg" role="group" aria-label="Filter" id="rSeg"></div></div>
     <table>
-      <thead><tr><th style="width:64px">Receipt</th><th style="width:150px">Uploaded</th><th>Note</th><th>Read from receipt</th><th>Match</th><th style="width:150px"></th></tr></thead>
+      <thead><tr><th style="width:64px">Receipt</th><th style="width:150px">Uploaded</th><th>Dept and description</th><th>Read from receipt</th><th>Match</th><th style="width:150px"></th></tr></thead>
       <tbody id="rRows"></tbody>
     </table>
+   </section>
+   <section id="v-rec" hidden>
+    <div style="display:flex;align-items:center;gap:12px"><h1>Reconcile</h1><span class="sm" id="recPer"></span></div>
+    <div class="line" id="recLine"></div>
+    <div class="rc">
+     <div><h2>Charges</h2><table class="tie" id="recSt"></table></div>
+     <div><h2>Tie-out</h2><table class="tie" id="recTie"></table><div class="sm" style="margin-top:6px" id="recNote"></div></div>
+     <div><h2>Payments</h2><table class="tie" id="recPay"></table></div>
+     <div><h2>Close month</h2><div id="recClose"></div></div>
+     <div><h2>Amex import</h2>
+      <div class="tools"><label class="btn p" for="impIn">Import Amex file</label><input type="file" id="impIn" accept=".csv,.xlsx,.xls,text/csv" hidden><span class="sm">CSV or Excel export from Amex. Duplicates and pending charges are skipped.</span></div>
+      <div class="sm" id="impMsg" role="status"></div>
+      <table class="lg"><thead><tr><th>Imported</th><th>By</th><th>File</th><th class="r">Added</th><th class="r">Payments</th><th class="r">Already in</th><th class="r">Pending</th></tr></thead><tbody id="impLog"></tbody></table>
+     </div>
+    </div>
    </section>
   </main>
 </div>
@@ -207,6 +242,16 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
     <div class="ft"><div class="acts"><button class="btn" data-m="remove">Remove receipt</button></div><div class="err" id="mvErr" role="alert"></div></div>
   </div>
 </section>
+<section class="sheet" id="sub" aria-label="Scan receipt"><form class="sh" id="subForm">
+  <h1>Scan receipt</h1>
+  <div class="pick"><label class="btn p" for="subCam">Take photo</label><label class="btn" for="subFile">Choose file</label></div>
+  <input type="file" id="subCam" accept="image/*" capture="environment" hidden><input type="file" id="subFile" accept="image/*,application/pdf" multiple hidden>
+  <div class="prev" id="subPrev"></div>
+  <label>Dept (optional)<select id="subDept"><option value="">None</option><option>Grounds & Facilities</option><option>Ops</option><option>Mktg</option><option>Admin</option><option>Construction</option><option>Other</option></select></label>
+  <label>Description (optional)<textarea id="subDesc" maxlength="300" placeholder="What was this for"></textarea></label>
+  <div class="err" id="subErr" role="alert"></div>
+  <div class="acts"><button class="btn p" type="submit" id="subGo">Submit</button><button class="btn" type="button" data-s="close">Cancel</button></div>
+</form></section>
 <datalist id="acctList"></datalist>
 <div class="toast" id="toast" role="status"></div>
 <script>
@@ -291,7 +336,7 @@ const lineH=(l,n)=>`<div class="ln"><input list="acctList" name="acct" value="${
 function openRv(i){if(i<0||i>=list.length)return;open=i;pending=null;const r=list[i];kb=i;
   $("rv").classList.add("open");$("rvPos").textContent=`${i+1} of ${list.length}`;
   $("rvV").textContent=r.vendor;$("rvA").textContent=fmt(r.amount);
-  $("rvD").textContent=`${mdy(r.date)}. ${r.amexDesc}`;$("rvF").textContent=(r.flags||[]).join(". ");
+  {const dd=dec[r.id]||{};$("rvD").textContent=`${mdy(r.date)}. ${r.amexDesc}`+(dd.dept||dd.subDesc?`. Submitted: ${[dd.dept,dd.subDesc].filter(Boolean).join(". ")}`:"")}$("rvF").textContent=(r.flags||[]).join(". ");
   const doc=$("rvDoc");
   if(r.receiptId&&okId(r.receiptId))doc.innerHTML=/\.pdf$/i.test(r.receiptId)?`<div class="none"><a href="${esc(src(r.receiptId))}" target="_blank" rel="noopener">Open PDF</a></div>`:`<img src="${esc(src(r.receiptId))}" alt="Receipt">`;
   else if(r.receiptFile)doc.innerHTML=`<div class="none"><div>${esc(r.receiptFile)}</div><div>Filed in SharePoint. Image loads on the next run.</div></div>`;
@@ -353,7 +398,7 @@ function who(id){return id&&id===myId?"You":(names[String(id||"").toLowerCase()]
 let myId=null,names={};
 function thumb(x){return okId(x.assetId)?(x.type==="application/pdf"?`<span class="pdf">PDF</span>`:`<img class="th" src="${esc(src(x.assetId))}" alt="Receipt" loading="lazy">`):`<span class="pdf">None</span>`}
 function setView(v){view=v;for(const b of document.querySelectorAll("[data-v]"))b.toggleAttribute("aria-current",b.dataset.v===v),b.dataset.v===v&&b.setAttribute("aria-current","page");
-  $("v-queue").hidden=v!=="queue";document.body.classList.toggle("rv-receipts",v==="receipts");$("v-receipts").hidden=v!=="receipts";try{localStorage.setItem("ca2-view",v)}catch(e){}render();renderR()}
+  $("v-queue").hidden=v!=="queue";$("v-rec").hidden=v!=="rec";document.body.classList.toggle("rv-receipts",v==="receipts");$("v-receipts").hidden=v!=="receipts";try{localStorage.setItem("ca2-view",v)}catch(e){}render();renderR();renderRec()}
 function chargeOf(id){return imp?imp.rows.map(merged).find(r=>r.id===id):null}
 function renderR(){
   const waiting=rec.filter(x=>x.status!=="matched"&&x.status!=="filed");
@@ -366,14 +411,14 @@ function renderR(){
   rlist=rec.filter(x=>rf==="all"||(rf==="new"?(x.status!=="matched"&&x.status!=="filed"):(x.status==="matched"||x.status==="filed"))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   if(!rlist.length){$("rRows").innerHTML=`<tr><td colspan="6" class="empty">${rf==="new"?"No receipts waiting.":"No receipts."}</td></tr>`;return}
   $("rRows").innerHTML=rlist.map((x,i)=>{const c=x.chargeId?chargeOf(x.chargeId):null,sg=!c&&x.suggest?chargeOf(x.suggest):null,rd=x.read||{};
-    return `<tr class="row" data-ri="${i}"><td class="c-1">${thumb(x)}</td><td class="c-2"><div>${esc(mdy(String(x.at||"").slice(0,10)))}</div><div class="d">${esc(who(x.by))}</div></td><td class="c-3">${esc(x.note||"")}</td>
+    return `<tr class="row" data-ri="${i}"><td class="c-1">${thumb(x)}</td><td class="c-2"><div>${esc(mdy(String(x.at||"").slice(0,10)))}</div><div class="d">${esc(who(x.by))}</div></td><td class="c-3">${x.dept?`<div>${esc(x.dept)}</div>`:""}<div class="d" style="white-space:normal">${esc(x.note||"")}</div></td>
     <td class="c-4">${rd.amount!=null?`<div>${esc(rd.vendor||"")}</div><div class="d">${esc(mdy(rd.date||""))} ${fmt(rd.amount)}</div>`:'<span class="d">Read on next run</span>'}</td>
     <td class="c-5">${c?`<div class="v">${esc(c.vendor)} ${fmt(c.amount)}</div><div class="d">${esc(mdy(c.date))}${x.status==="filed"?". Filed to SharePoint":""}</div>`:sg?`<div>${esc(sg.vendor)} ${fmt(sg.amount)}</div><div class="d">Suggested. ${esc(mdy(sg.date))}</div>`:'<span class="d">Not matched</span>'}</td>
     <td class="r c-6">${!c&&sg&&canWrite?`<button class="ap" data-m="attach" data-ri="${i}" data-cid="${esc(sg.id)}">Attach</button>`:!c?`<button class="undo" data-m="open" data-ri="${i}">Match</button>`:""}</td></tr>`}).join("");
 }
 function openM(i){const x=rlist[i];if(!x)return;mopen=i;$("mv").classList.add("open");
   $("mvDoc").innerHTML=okId(x.assetId)?(x.type==="application/pdf"?`<div class="none"><a href="${esc(src(x.assetId))}" target="_blank" rel="noopener">Open PDF</a></div>`:`<img src="${esc(src(x.assetId))}" alt="Receipt">`):`<div class="none">No image.</div>`;
-  $("mvInfo").textContent=`${mdy(String(x.at||"").slice(0,10))}. ${who(x.by)}${x.note?". "+x.note:""}`;
+  $("mvInfo").textContent=`${mdy(String(x.at||"").slice(0,10))}. ${who(x.by)}${x.dept?". "+x.dept:""}${x.note?". "+x.note:""}`;
   const rd=x.read||{};$("mvSub").textContent=rd.amount!=null?`Read from receipt: ${rd.vendor||""} ${mdy(rd.date||"")} ${fmt(rd.amount)}`:"Not read yet. Search the charges.";
   $("mvQ").value=rd.amount!=null?Math.abs(rd.amount).toFixed(2):"";$("mvErr").textContent="";listM()}
 function listM(){const x=rlist[mopen];if(!x)return;const qq=$("mvQ").value.trim().toLowerCase();const rd=x.read||{};
@@ -385,7 +430,7 @@ function listM(){const x=rlist[mopen];if(!x)return;const qq=$("mvQ").value.trim(
 function closeM(){mopen=-1;$("mv").classList.remove("open")}
 async function attach(x,cid){if(!x||!cid||!db)return;const r=chargeOf(cid);if(!r)return;if(r.receiptFile||r.receiptId){toast("That charge already has a receipt.");return}
   const by=await uid(),t=new Date().toISOString(),d=dec[cid]||{};
-  const nd={...d,receiptId:x.assetId,receiptDoc:x.id,needsFiling:true,log:[...(d.log||[]),{t,by,w:"Receipt attached"}]};
+  const nd={...d,receiptId:x.assetId,receiptDoc:x.id,needsFiling:true,dept:x.dept||d.dept||null,subDesc:x.note||d.subDesc||null,log:[...(d.log||[]),{t,by,w:"Receipt attached"}]};
   dec[cid]=nd;await setDec(cid,nd);
   try{await db.collection("receipts").doc(x.id).update({status:"matched",chargeId:cid,matchedBy:by,matchedAt:t})}catch(e){toast("Not saved. Try again.");return}
   toast(`Attached to ${r.vendor} ${fmt(r.amount)}`);closeM()}
@@ -410,8 +455,98 @@ $("scanIn").addEventListener("change",async e=>{
   const files=[...e.target.files];e.target.value="";let assets=null;assets=SBX.assets;
   if(!assets||!db||!files.length)return;let n=0;const by=await uid();
   const forId=$("scanIn").dataset.for||"";$("scanIn").dataset.for="";
-  for(const f of files){try{const up=await assets.upload(f,f.type?undefined:{type:"image/jpeg"});const t=new Date().toISOString();if(forId){const d=dec[forId]||{};dec[forId]={...d,receiptId:up.id,needsFiling:true,log:[...(d.log||[]),{t,by,w:"Receipt uploaded"}]};await setDec(forId,dec[forId]);if(open>=0)openRv(open)}else await db.collection("receipts").add({assetId:up.id,type:up.contentType,by,at:t,status:"new",note:($("capNote").value||"").trim().slice(0,200)});n++}catch(x){toast(x&&x.code==="too_large"?"File over 20 MB.":"Upload failed.");return}}
-  $("capNote").value="";toast(`${n} receipt${n>1?"s":""} uploaded`)});
+  for(const f of files){try{const up=await assets.upload(f,f.type?undefined:{type:"image/jpeg"});const t=new Date().toISOString();if(forId){const d=dec[forId]||{};dec[forId]={...d,receiptId:up.id,needsFiling:true,log:[...(d.log||[]),{t,by,w:"Receipt uploaded"}]};await setDec(forId,dec[forId]);if(open>=0)openRv(open)}n++}catch(x){toast(x&&x.code==="too_large"?"File over 20 MB.":"Upload failed.");return}}
+  if(n)toast(`${n} receipt${n>1?"s":""} uploaded`)});
+
+// Submit sheet
+let subFiles=[];
+function openSub(){subFiles=[];$("subDept").value="";$("subDesc").value="";$("subErr").textContent="";$("subGo").disabled=false;$("subGo").textContent="Submit";drawSub();$("sub").classList.add("open")}
+function closeSub(){$("sub").classList.remove("open");for(const f of subFiles)URL.revokeObjectURL(f.u);subFiles=[]}
+function drawSub(){$("subPrev").innerHTML=subFiles.map((f,i)=>`<div class="it">${f.f.type==="application/pdf"?`<span class="pdf" style="width:64px;height:80px">PDF</span>`:`<img class="th" src="${f.u}" alt="">`}<button type="button" class="x" data-s="del" data-i="${i}" aria-label="Remove">×</button></div>`).join("");
+  $("subGo").textContent=subFiles.length>1?`Submit ${subFiles.length} receipts`:"Submit"}
+for(const id of ["subCam","subFile"])$(id).addEventListener("change",e=>{for(const f of e.target.files)subFiles.push({f,u:URL.createObjectURL(f)});e.target.value="";$("subErr").textContent="";drawSub()});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(!b)return;const k=b.dataset.s;
+  if(k==="open")openSub();else if(k==="close")closeSub();else if(k==="del"){const i=+b.dataset.i;URL.revokeObjectURL(subFiles[i].u);subFiles.splice(i,1);drawSub()}});
+$("sub").addEventListener("click",e=>{if(e.target.id==="sub")closeSub()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("sub").classList.contains("open")){closeSub();e.stopPropagation()}},true);
+$("subForm").addEventListener("submit",async e=>{e.preventDefault();
+  if(!subFiles.length){$("subErr").textContent="Add a photo or file.";return}
+  const dept=$("subDept").value||null,desc=$("subDesc").value.trim().slice(0,300),by=await uid();
+  $("subGo").disabled=true;$("subGo").textContent="Uploading.";let n=0;
+  for(const x of subFiles){try{const up=await SBX.assets.upload(x.f,x.f.type?undefined:{type:"image/jpeg"});
+      await db.collection("receipts").add({assetId:up.id,type:up.contentType,by,at:new Date().toISOString(),status:"new",note:desc,dept});n++}
+    catch(er){$("subErr").textContent=(er&&er.code==="too_large"?"File over 20 MB.":"Upload failed.")+(n?` ${n} uploaded before the error.`:"");$("subGo").disabled=false;$("subGo").textContent="Try again";subFiles=subFiles.slice(n);drawSub();return}}
+  closeSub();toast(`${n} receipt${n>1?"s":""} submitted`)});
+
+// Reconcile
+let PER=[],IMPS=[],curPid=null;
+const per=()=>PER.find(x=>x.id===curPid);
+const lastDay=id=>{const [y,m]=id.split("-").map(Number);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)};
+function renderRec(){
+  if(view!=="rec"||!imp)return;const p=per();if(!p)return;
+  const all=imp.rows.map(merged),c=x=>x.reduce((t,r)=>t+cents(r.amount),0)/100;
+  const closed=!!p.closed_at;
+  $("recPer").textContent=p.label;
+  $("recLine").textContent=`2050 American Express. Tie-out as of ${mdy(lastDay(p.id))}. Amex data through ${mdy(p.through)}. ${closed?`Closed ${mdy(String(p.closed_at).slice(0,10))} by ${who(p.closed_by)}.`:"Open."}`;
+  const st=[["To review",all.filter(r=>r.status==="review")],["On hold",all.filter(r=>r.status==="hold")],["Returned",all.filter(r=>r.status==="returned")],["Approved, not posted",all.filter(r=>r.status==="approved")],["Posted",all.filter(r=>r.status==="posted")],["No receipt",all.filter(r=>r.status!=="posted"&&!hasRec(r))]];
+  $("recSt").innerHTML=st.map(([l,x])=>`<tr><td>${l}</td><td class="r">${x.length}</td><td class="r">${fmt(c(x))}</td></tr>`).join("")+`<tr class="tot"><td>All charges</td><td class="r">${all.length}</td><td class="r">${fmt(c(all))}</td></tr>`;
+  const pays=p.other||[],payT=pays.reduce((t,o)=>t+cents(o.amount),0)/100,chg=c(all),intr=c(all.filter(r=>/^8500/.test(r.account||""))),net=Math.round((chg+payT)*100)/100;
+  const notP=c(all.filter(r=>r.status!=="posted")),should=Math.round((net-notP)*100)/100;
+  const qa=p.qbo_activity==null?null:+p.qbo_activity,qb=p.qbo_balance==null?null:+p.qbo_balance,ab=p.amex_balance==null?null:+p.amex_balance;
+  const df=(a,b)=>a==null||b==null?`<td class="r sm">Not checked</td>`:`<td class="r ${cents(a)===cents(b)?"ok":"bad"}">${cents(a)===cents(b)?"Ties":fmt((cents(a)-cents(b))/100)}</td>`;
+  const asof=p.qbo_checked_at?mdy(String(p.qbo_checked_at).slice(0,10)):"";
+  $("recTie").innerHTML=`<tr><td>Amex charges and credits</td><td class="r">${fmt(chg)}</td></tr>
+   <tr><td class="sm">Includes interest</td><td class="r sm">${fmt(intr)}</td></tr>
+   <tr><td>Payments</td><td class="r">${fmt(payT)}</td></tr>
+   <tr class="tot"><td>Net Amex activity</td><td class="r">${fmt(net)}</td></tr>
+   <tr><td>Less charges not yet posted to QuickBooks</td><td class="r">${fmt(-notP)}</td></tr>
+   <tr class="tot"><td>Should be in QuickBooks</td><td class="r">${fmt(should)}</td></tr>
+   <tr><td>QuickBooks 2050 activity${asof?`, checked ${asof}`:""}</td><td class="r">${qa==null?'<span class="sm">Not checked</span>':fmt(qa)}</td></tr>
+   <tr class="diff"><td>Activity difference</td>${df(should,qa)}</tr>
+   <tr><td style="padding-top:18px">Amex balance ${mdy(lastDay(p.id))}</td><td class="r" style="padding-top:18px"><input id="abIn" inputmode="decimal" placeholder="From Amex" value="${ab==null?"":ab.toFixed(2)}" ${closed||!canWrite?"disabled":""} aria-label="Amex balance at month end"></td></tr>
+   <tr><td>QuickBooks 2050 balance${asof?`, checked ${asof}`:""}</td><td class="r">${qb==null?'<span class="sm">Not checked</span>':fmt(qb)}</td></tr>
+   <tr class="diff"><td>Balance difference</td>${df(ab,qb)}</tr>`;
+  $("recNote").textContent="Charges are positive, payments and credits in parentheses. QuickBooks figures update when Claude checks. Nothing posts to QuickBooks until December is approved.";
+  $("recPay").innerHTML=pays.length?pays.map(o=>`<tr><td>${mdy(o.date)}</td><td>${esc(o.desc)}</td><td class="r">${fmt(o.amount)}</td></tr>`).join(""):`<tr><td class="sm">No payments.</td></tr>`;
+  const open=st[0][1].length+st[1][1].length+st[2][1].length;
+  $("recClose").innerHTML=closed?`<div class="tools"><span>Closed ${mdy(String(p.closed_at).slice(0,10))} by ${esc(who(p.closed_by))}.${p.close_note?" "+esc(p.close_note):""}</span>${canWrite?`<button class="btn" data-c="reopen">Reopen</button>`:""}</div>`
+    :`<div class="tools"><input class="search" id="closeNote" placeholder="Note (optional)" maxlength="300"><button class="btn p" data-c="close" ${open||!canWrite?"disabled":""}>Close ${esc(p.label)}</button></div><div class="sm">${open?`${open} charge${open>1?"s":""} still to review, on hold or returned.`:"Ready to close. Check the tie-out first."}</div><div class="err" id="closeErr" role="alert"></div>`;
+  $("impLog").innerHTML=IMPS.length?IMPS.map(x=>`<tr><td>${esc(new Date(x.at).toLocaleString("en-US",{month:"2-digit",day:"2-digit",year:"numeric",hour:"numeric",minute:"2-digit"}))}</td><td>${esc(who(x.by_email))}</td><td>${esc(x.file_name||"")}</td><td class="r">${x.added??""}</td><td class="r">${x.payments??""}</td><td class="r">${x.duplicates??""}</td><td class="r">${x.pending??""}</td></tr>`).join(""):`<tr><td colspan="7" class="sm">No imports yet. December came from activity_68.xlsx on 12/07/2026.</td></tr>`;
+}
+document.addEventListener("change",async e=>{if(e.target.id!=="abIn")return;const v=e.target.value.trim()===""?null:+e.target.value.replace(/[$,]/g,"").replace(/^\((.*)\)$/,"-$1");
+  if(v!=null&&!isFinite(v)){toast("Enter a number.");return}
+  const {error}=await SB.rpc("set_amex_balance",{p_period:curPid,p_balance:v});if(error)toast("Not saved.");else{const p=per();if(p)p.amex_balance=v;renderRec();toast("Saved")}});
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-c]");if(!b)return;const close=b.dataset.c==="close";
+  if(!close&&b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Confirm reopen";return}
+  b.disabled=true;const {error}=await SB.rpc("close_period",{p_period:curPid,p_note:close?($("closeNote")?.value||"").trim():"Reopened",p_close:close});
+  if(error){const m=$("closeErr");if(m)m.textContent=error.message;else toast(error.message);b.disabled=false;return}
+  await window.reloadPer();toast(close?"Month closed":"Month reopened")});
+async function loadXLSX(){if(window.XLSX)return;await new Promise((ok,no)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+function parseAmex(rows){
+  const hi=rows.findIndex(r=>r&&r.some(c=>String(c).trim().toLowerCase()==="date")&&r.some(c=>String(c).trim().toLowerCase()==="amount"));
+  if(hi<0)throw new Error("No Date and Amount columns found. Use the Amex activity export.");
+  const H=rows[hi].map(c=>String(c||"").trim().toLowerCase()),col=n=>H.findIndex(h=>h===n);
+  const iD=col("date"),iDe=col("description"),iA=col("amount"),iR=col("reference"),iC=col("category"),iCo=col("country"),iS=col("appears on your statement as");
+  const out=[];
+  for(const r of rows.slice(hi+1)){if(!r||r[iA]==null||r[iA]==="")continue;
+    let d=r[iD],iso="";if(d instanceof Date)iso=new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+    else{const m=String(d).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m)iso=`${m[3].length===2?"20"+m[3]:m[3]}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`}
+    if(!iso)continue;
+    let a=r[iA];if(typeof a!=="number"){a=String(a).replace(/[$,\s]/g,"");if(/^\(.*\)$/.test(a))a="-"+a.slice(1,-1);a=+a}
+    if(!isFinite(a))continue;
+    out.push({date:iso,desc:String((iDe>=0?r[iDe]:"")||(iS>=0?r[iS]:"")||"").trim(),amount:Math.round(a*100)/100,ref:iR>=0?String(r[iR]??"").replace(/[^A-Za-z0-9]/g,""):"",category:iC>=0?String(r[iC]??""):"",country:iCo>=0?String(r[iCo]??"").trim():""})}
+  const seen={};for(const x of out)if(!x.ref){const k=`${x.date}|${x.desc.replace(/\s+/g," ").toUpperCase()}|${x.amount}`;x.occ=seen[k]=(seen[k]||0)+1}
+  return out}
+$("impIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const m=$("impMsg");
+  try{m.textContent="Reading.";await loadXLSX();const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:true});
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:""});const items=parseAmex(rows);
+    if(!items.length){m.textContent="No transactions found in that file.";return}
+    m.textContent=`Importing ${items.length} rows.`;const tot={added:0,payments:0,duplicates:0,pending:0,before_start:0};
+    if(items.length>10000)throw new Error("File has more than 10,000 rows. Export a shorter date range.");
+    const {data,error}=await SB.rpc("import_amex",{p_rows:items,p_file:f.name});if(error)throw new Error(error.message);for(const k in tot)tot[k]=data[k]||0;
+    m.textContent=`${tot.added} added. ${tot.payments} payments. ${tot.duplicates} already in. ${tot.pending} pending skipped.${tot.before_start?` ${tot.before_start} before 12/01/2026 skipped.`:""}`;
+    await window.reloadPer()}
+  catch(er){m.textContent="Import failed. "+(er&&er.message||"")}});
 (async()=>{
   const sb=window.supabase.createClient("https://bywycyqrdblcfbicnuxc.supabase.co","sb_publishable_VxrbTt2YWf7JBz-78N1DhQ_EaxGNXI2",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   window.SB=sb;
@@ -437,8 +572,8 @@ $("scanIn").addEventListener("change",async e=>{
   user={id:async()=>me};
   // decisions and receipts adapters
   const decToRow=(id,d)=>({line_id:id,data:d,status:d.status||null,vendor:d.vendor||null,account:d.account||null,split:d.split||null,memo:d.memo??null,no_receipt:d.noReceipt??null,no_receipt_note:d.noReceiptNote||null,note:d.note||null,receipt_path:d.receiptId||null,needs_filing:!!d.needsFiling,by_email:d.by||null,at:d.at||null,log:d.log||[],updated_at:new Date().toISOString()});
-  const recFromRow=r=>({id:r.id,assetId:r.path,type:r.content_type,by:r.by_email,at:r.at,status:r.status,note:r.note,read:r.read,suggest:r.suggest,chargeId:r.line_id,matchedBy:r.matched_by,matchedAt:r.matched_at});
-  const recToRow=d=>{const o={};if("assetId" in d)o.path=d.assetId;if("type" in d)o.content_type=d.type;if("status" in d)o.status=d.status;if("note" in d)o.note=d.note;if("chargeId" in d)o.line_id=d.chargeId;if("matchedBy" in d)o.matched_by=d.matchedBy;if("matchedAt" in d)o.matched_at=d.matchedAt;if("at" in d)o.at=d.at;return o};
+  const recFromRow=r=>({id:r.id,assetId:r.path,type:r.content_type,by:r.by_email,at:r.at,status:r.status,note:r.note,dept:r.dept,read:r.read,suggest:r.suggest,chargeId:r.line_id,matchedBy:r.matched_by,matchedAt:r.matched_at});
+  const recToRow=d=>{const o={};if("assetId" in d)o.path=d.assetId;if("type" in d)o.content_type=d.type;if("status" in d)o.status=d.status;if("note" in d)o.note=d.note;if("dept" in d)o.dept=d.dept;if("chargeId" in d)o.line_id=d.chargeId;if("matchedBy" in d)o.matched_by=d.matchedBy;if("matchedAt" in d)o.matched_at=d.matchedAt;if("at" in d)o.at=d.at;return o};
   const chk=({error})=>{if(error)throw {code:error.code==="42501"?"invalid_argument":"unavailable",message:error.message}};
   db={collection:name=>({
     doc:id=>({
@@ -455,22 +590,25 @@ $("scanIn").addEventListener("change",async e=>{
   // accounts
   {const {data}=await sb.from("accounts").select("name").order("name");ACCTS=(data||[]).map(x=>x.name);$("acctList").innerHTML=ACCTS.map(x=>`<option value="${esc(x)}">`).join("")}
   // periods and lines
-  const {data:P}=await sb.from("periods").select("*").order("id");
-  if(!P||!P.length){$("line").textContent="No Amex data loaded.";return}
-  let pid=P[P.length-1].id;try{const s=localStorage.getItem("ca3-period");if(P.some(x=>x.id===s))pid=s}catch(e){}
-  $("per").innerHTML=P.map(x=>`<option value="${esc(x.id)}"${x.id===pid?" selected":""}>${esc(x.label)}</option>`).join("");
-  const loadP=async id=>{const p=P.find(x=>x.id===id);const {data:L,error}=await sb.from("lines").select("*").eq("period_id",id);
+  const {data:P0}=await sb.from("periods").select("*").order("id");PER=P0||[];
+  if(!PER.length){$("line").textContent="No Amex data loaded.";return}
+  let pid=PER[PER.length-1].id;try{const s=localStorage.getItem("ca3-period");if(PER.some(x=>x.id===s))pid=s}catch(e){}
+  const drawPer=()=>{$("per").innerHTML=PER.map(x=>`<option value="${esc(x.id)}"${x.id===curPid?" selected":""}>${esc(x.label)}</option>`).join("")};
+  curPid=pid;drawPer();
+  const loadImps=async()=>{const {data}=await sb.from("imports").select("*").order("at",{ascending:false}).limit(12);IMPS=data||[];renderRec()};
+  const loadP=async id=>{curPid=id;const p=PER.find(x=>x.id===id);const {data:L,error}=await sb.from("lines").select("*").eq("period_id",id);
     if(error){$("line").textContent="Amex data not found.";return}
     imp={periodLabel:p.label,through:p.through,amexTotal:+p.amex_total,test:p.is_test,other:p.other||[],qboOnly:p.qbo_only||[],
       rows:L.map(r=>({id:r.id,date:r.date,amexDesc:r.amex_desc,vendor:r.vendor,amount:+r.amount,account:r.account,memo:r.memo,receiptFile:r.receipt_file,flags:r.flags||[],status:r.import_status,qbo:r.qbo,qboId:r.qbo_id,noReceipt:r.no_receipt,noReceiptNote:r.no_receipt_note}))};
-    kb=-1;render();renderR()};
+    kb=-1;render();renderR();renderRec()};
+  window.reloadPer=async()=>{const {data}=await sb.from("periods").select("*").order("id");PER=data||PER;if(!PER.some(x=>x.id===curPid))curPid=PER[PER.length-1].id;drawPer();await loadP(curPid);await loadImps()};
   $("per").addEventListener("change",async e=>{try{localStorage.setItem("ca3-period",e.target.value)}catch(x){}await loadP(e.target.value)});
   const loadDec=async()=>{const {data}=await sb.from("decisions").select("line_id,data");dec={};for(const d of data||[])dec[d.line_id]=d.data||{};render();renderR()};
   const loadRec=async()=>{const {data}=await sb.from("receipts").select("*").order("at",{ascending:false});rec=(data||[]).map(recFromRow);renderR()};
-  await loadP(pid);await loadDec();await loadRec();
-  try{const v=localStorage.getItem("ca2-view");if(v==="receipts")view=v}catch(e){}
+  await loadP(pid);await loadDec();await loadRec();await loadImps();
+  try{const v=localStorage.getItem("ca2-view");if(v==="receipts"||v==="rec")view=v}catch(e){}
   setView(view);
-  sb.channel("live").on("postgres_changes",{event:"*",schema:"public",table:"decisions"},()=>loadDec()).on("postgres_changes",{event:"*",schema:"public",table:"receipts"},()=>loadRec()).subscribe();
+  sb.channel("live").on("postgres_changes",{event:"*",schema:"public",table:"decisions"},()=>loadDec()).on("postgres_changes",{event:"*",schema:"public",table:"receipts"},()=>loadRec()).on("postgres_changes",{event:"*",schema:"public",table:"periods"},()=>{clearTimeout(window.__rp);window.__rp=setTimeout(()=>window.reloadPer(),600)}).on("postgres_changes",{event:"INSERT",schema:"public",table:"lines"},()=>{clearTimeout(window.__rp);window.__rp=setTimeout(()=>window.reloadPer(),600)}).subscribe();
 })();
 }
 </script>
