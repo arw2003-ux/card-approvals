@@ -140,7 +140,7 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
   <form id="loginForm" class="lf" autocomplete="on">
     <h1>Card Approvals</h1>
     <label>Work email<input id="email" type="email" required autocomplete="email"></label>
-    <button class="btn p" type="submit">Send code</button>
+    <button class="btn p" type="submit">Send sign-in link</button>
     <div class="d" id="loginMsg" role="status"></div>
   </form>
   <form id="codeForm" class="lf" hidden>
@@ -423,11 +423,12 @@ $("scanIn").addEventListener("change",async e=>{
   window.SB=sb;
   const URLS={},pend=new Set();
   window.src=p=>{if(!okId(p))return "";if(URLS[p])return URLS[p];if(!pend.has(p)){pend.add(p);sb.storage.from("receipts").createSignedUrl(p,3600).then(({data})=>{pend.delete(p);if(data&&data.signedUrl){URLS[p]=data.signedUrl;render();renderR();if(open>=0)openRv(open)}})}return ""};
+  const hp=new URLSearchParams(location.hash.slice(1)+"&"+location.search.slice(1)),herr=hp.get("error_description");
   const showLogin=m=>{$("login").hidden=false;$("app").hidden=true;$("loginMsg").textContent=m||""};
   $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase();if(!em)return;
-    $("loginMsg").textContent="Sending.";const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true}});
+    $("loginMsg").textContent="Sending.";const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
     if(error){$("loginMsg").textContent="Not sent. "+error.message;return}
-    $("loginMsg").textContent="";$("loginForm").hidden=true;$("codeForm").hidden=false;$("codeTo").textContent="Code sent to "+em;$("code").value="";$("code").focus()});
+    $("loginMsg").textContent="Check your email for the sign-in link. Open it in this browser."});
   $("codeBack").addEventListener("click",()=>{$("codeForm").hidden=true;$("loginForm").hidden=false;$("codeMsg").textContent=""});
   $("codeForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase(),tk=$("code").value.replace(/\D/g,"");if(!tk)return;
     $("codeMsg").textContent="Checking.";const {error}=await sb.auth.verifyOtp({email:em,token:tk,type:"email"});
@@ -435,7 +436,7 @@ $("scanIn").addEventListener("change",async e=>{
     location.reload()});
   $("signOut").addEventListener("click",async()=>{await sb.auth.signOut();location.reload()});
   let {data:{session}}=await sb.auth.getSession();
-  if(!session){showLogin();sb.auth.onAuthStateChange((ev,ss)=>{if(ss&&ev==="SIGNED_IN")location.reload()});return}
+  if(!session){showLogin(herr?("Link did not work: "+herr+". Send a new one."):"");sb.auth.onAuthStateChange((ev,ss)=>{if(ss&&ev==="SIGNED_IN")location.reload()});return}
   const me=session.user.email.toLowerCase();myId=me;
   const {data:allow}=await sb.from("allowed_users").select("email,display_name");
   if(!allow||!allow.some(a=>a.email.toLowerCase()===me)){showLogin(`${me} does not have access.`);await sb.auth.signOut();return}
