@@ -413,7 +413,7 @@ function renderR(){
   $("rRows").innerHTML=rlist.map((x,i)=>{const c=x.chargeId?chargeOf(x.chargeId):null,sg=!c&&x.suggest?chargeOf(x.suggest):null,rd=x.read||{};
     return `<tr class="row" data-ri="${i}"><td class="c-1">${thumb(x)}</td><td class="c-2"><div>${esc(mdy(String(x.at||"").slice(0,10)))}</div><div class="d">${esc(who(x.by))}</div></td><td class="c-3">${x.dept?`<div>${esc(x.dept)}</div>`:""}<div class="d" style="white-space:normal">${esc(x.note||"")}</div></td>
     <td class="c-4">${rd.amount!=null?`<div>${esc(rd.vendor||"")}</div><div class="d">${esc(mdy(rd.date||""))} ${fmt(rd.amount)}</div>`:'<span class="d">Read on next run</span>'}</td>
-    <td class="c-5">${c?`<div class="v">${esc(c.vendor)} ${fmt(c.amount)}</div><div class="d">${esc(mdy(c.date))}${x.status==="filed"?". Filed to SharePoint":""}</div>`:sg?`<div>${esc(sg.vendor)} ${fmt(sg.amount)}</div><div class="d">Suggested. ${esc(mdy(sg.date))}</div>`:'<span class="d">Not matched</span>'}</td>
+    <td class="c-5">${c?`<div class="v">${esc(c.vendor)} ${fmt(c.amount)}</div><div class="d">${esc(mdy(c.date))}${x.status==="filed"?". Filed to SharePoint":""}</div>`:sg?`<div>${esc(sg.vendor)} ${fmt(sg.amount)}</div><div class="d">Suggested${x.read&&x.read.confidence?`, ${x.read.confidence}% sure`:""}. ${esc(mdy(sg.date))}</div>`:'<span class="d">Not matched</span>'}</td>
     <td class="r c-6">${!c&&sg&&canWrite?`<button class="ap" data-m="attach" data-ri="${i}" data-cid="${esc(sg.id)}">Attach</button>`:!c?`<button class="undo" data-m="open" data-ri="${i}">Match</button>`:""}</td></tr>`}).join("");
 }
 function openM(i){const x=rlist[i];if(!x)return;mopen=i;$("mv").classList.add("open");
@@ -428,12 +428,12 @@ function listM(){const x=rlist[mopen];if(!x)return;const qq=$("mvQ").value.trim(
   c.sort((a,b)=>score(a)-score(b)||b.date.localeCompare(a.date));
   $("mvList").innerHTML=c.length?c.slice(0,40).map((r,i)=>`<div class="cand${(x.suggest===r.id)||(i===0&&rd.amount!=null&&cents(r.amount)===cents(rd.amount))?" best":""}"><div><div class="v">${esc(r.vendor)}</div><div class="d">${esc(mdy(r.date))}. ${esc(r.amexDesc)}</div></div><div style="display:flex;gap:10px;align-items:center"><span>${fmt(r.amount)}</span><button class="btn" data-m="attach" data-cid="${esc(r.id)}" ${canWrite?"":"disabled"}>Attach</button></div></div>`).join(""):`<div class="empty">No open charges match.</div>`}
 function closeM(){mopen=-1;$("mv").classList.remove("open")}
-async function attach(x,cid){if(!x||!cid||!db)return;const r=chargeOf(cid);if(!r)return;if(r.receiptFile||r.receiptId){toast("That charge already has a receipt.");return}
+async function attach(x,cid,how){if(!x||!cid||!db)return;const r=chargeOf(cid);if(!r)return;if(r.receiptFile||r.receiptId){toast("That charge already has a receipt.");return}
   const by=await uid(),t=new Date().toISOString(),d=dec[cid]||{};
-  const nd={...d,receiptId:x.assetId,receiptDoc:x.id,needsFiling:true,dept:x.dept||d.dept||null,subDesc:x.note||d.subDesc||null,log:[...(d.log||[]),{t,by,w:"Receipt attached"}]};
+  const nd={...d,receiptId:x.assetId,receiptDoc:x.id,needsFiling:true,dept:x.dept||d.dept||null,subDesc:x.note||d.subDesc||null,log:[...(d.log||[]),{t,by,w:how==="auto"?`Receipt matched automatically, ${(x.read&&x.read.confidence)||""}% sure`:"Receipt attached"}]};
   dec[cid]=nd;await setDec(cid,nd);
   try{await db.collection("receipts").doc(x.id).update({status:"matched",chargeId:cid,matchedBy:by,matchedAt:t})}catch(e){toast("Not saved. Try again.");return}
-  toast(`Attached to ${r.vendor} ${fmt(r.amount)}`);closeM()}
+  if(how!=="auto"){toast(`Attached to ${r.vendor} ${fmt(r.amount)}`);closeM()}}
 document.addEventListener("click",async e=>{
   const v=e.target.closest("[data-v]");if(v){setView(v.dataset.v);return}
   const f=e.target.closest("[data-rf]");if(f){rf=f.dataset.rf;renderR();return}
@@ -472,11 +472,38 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("sub").classList.
 $("subForm").addEventListener("submit",async e=>{e.preventDefault();
   if(!subFiles.length){$("subErr").textContent="Add a photo or file.";return}
   const dept=$("subDept").value||null,desc=$("subDesc").value.trim().slice(0,300),by=await uid();
-  $("subGo").disabled=true;$("subGo").textContent="Uploading.";let n=0;
+  $("subGo").disabled=true;$("subGo").textContent="Uploading.";let n=0;const toMatch=[];
   for(const x of subFiles){try{const up=await SBX.assets.upload(x.f,x.f.type?undefined:{type:"image/jpeg"});
-      await db.collection("receipts").add({assetId:up.id,type:up.contentType,by,at:new Date().toISOString(),status:"new",note:desc,dept});n++}
+      const row=await db.collection("receipts").add({assetId:up.id,type:up.contentType,by,at:new Date().toISOString(),status:"new",note:desc,dept});n++;
+      if(row&&row.id)toMatch.push({file:x.f,rec:{id:row.id,assetId:up.id,type:up.contentType,dept,note:desc}})}
     catch(er){$("subErr").textContent=(er&&er.code==="too_large"?"File over 20 MB.":"Upload failed.")+(n?` ${n} uploaded before the error.`:"");$("subGo").disabled=false;$("subGo").textContent="Try again";subFiles=subFiles.slice(n);drawSub();return}}
-  closeSub();toast(`${n} receipt${n>1?"s":""} submitted`)});
+  closeSub();toast(`${n} receipt${n>1?"s":""} submitted. Matching.`);
+  for(const t of toMatch){try{await autoMatch(t.file,t.rec)}catch(er){console.warn("match",er)}}});
+
+// Auto-match: read the receipt in the browser, score open charges by exact amount, vendor name and date.
+async function loadOCR(){if(window.Tesseract)return;await new Promise((ok,no)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+async function shrink(file){const bm=await createImageBitmap(file,{imageOrientation:"from-image"});const s=Math.min(1,1800/Math.max(bm.width,bm.height));
+  const c=document.createElement("canvas");c.width=Math.round(bm.width*s);c.height=Math.round(bm.height*s);const g=c.getContext("2d");g.filter="grayscale(1) contrast(1.4)";g.drawImage(bm,0,0,c.width,c.height);return c}
+function readText(t){const T=t.toUpperCase().replace(/[Oo](?=\d)/g,"0");
+  const amts=[...T.matchAll(/(\d{1,3}(?:,\d{3})*|\d+)[.,](\d{2})(?!\d)/g)].map(m=>Math.round(+(m[1].replace(/,/g,"")+"."+m[2])*100));
+  let total=null;const tm=[...T.matchAll(/(?<!SUB)\s?TOTAL[^\d\n]{0,20}(\d{1,3}(?:,\d{3})*|\d+)[.,](\d{2})/g)];if(tm.length)total=Math.round(+(tm[tm.length-1][1].replace(/,/g,"")+"."+tm[tm.length-1][2])*100);
+  const dates=[...T.matchAll(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})\b/g)].map(m=>{const y=m[3].length===2?"20"+m[3]:m[3];return `${y}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`}).filter(d=>!isNaN(new Date(d)));
+  return {T,amts,total,dates}}
+function scoreCharges(rd){const words=s=>String(s||"").toUpperCase().replace(/^(APLPAY|GGLPAY|SQ \*|TST\*)\s*/,"").split(/[^A-Z]+/).filter(w=>w.length>=4&&!["MARKEPLACE","STORE","SUPERCENTER","THE"].includes(w));
+  const open=imp?imp.rows.map(merged).filter(r=>r.status!=="posted"&&!r.receiptFile&&!r.receiptId):[];
+  return open.map(r=>{const a=Math.abs(cents(r.amount));let sc=0,why=[];
+    if(rd.total===a){sc+=65;why.push("total")}else if(rd.amts.includes(a)){sc+=50;why.push("amount")}
+    if([...words(r.vendor),...words(r.amexDesc)].some(w=>rd.T.includes(w))){sc+=20;why.push("vendor")}
+    const dd=rd.dates.map(d=>Math.abs(new Date(d)-new Date(r.date))/864e5);if(dd.length&&Math.min(...dd)<=1){sc+=15;why.push("date")}else if(dd.length&&Math.min(...dd)<=4){sc+=8;why.push("date")}
+    return {r,sc:Math.min(sc,99),why}}).filter(x=>x.sc>=50).sort((a,b)=>b.sc-a.sc)}
+async function autoMatch(file,rec){
+  if(!file||!/^image\//.test(file.type||"image/jpeg"))return;
+  await loadOCR();const c=await shrink(file);const {data}=await Tesseract.recognize(c,"eng");const rd=readText(data.text||"");
+  const best=scoreCharges(rd),top=best[0],next=best[1];
+  const read={amount:rd.total!=null?rd.total/100:(top?Math.abs(top.r.amount):null),date:rd.dates[0]||null,vendor:top?top.r.vendor:null,confidence:top?top.sc:0,why:top?top.why:[],method:"site"};
+  if(top&&top.sc>=85&&(!next||next.sc<=top.sc-20)){await db.collection("receipts").doc(rec.id).update({read,suggest:top.r.id});
+    await attach({...rec,read},top.r.id,"auto");toast(`Matched to ${top.r.vendor} ${fmt(top.r.amount)}. ${top.sc}% sure`)}
+  else{await db.collection("receipts").doc(rec.id).update({read,suggest:top?top.r.id:null});toast(top?`Suggested: ${top.r.vendor} ${fmt(top.r.amount)}. ${top.sc}% sure`:"No match found. Match it in Receipts")}}
 
 // Reconcile
 let PER=[],IMPS=[],curPid=null;
@@ -573,14 +600,14 @@ $("impIn").addEventListener("change",async e=>{const f=e.target.files[0];e.targe
   // decisions and receipts adapters
   const decToRow=(id,d)=>({line_id:id,data:d,status:d.status||null,vendor:d.vendor||null,account:d.account||null,split:d.split||null,memo:d.memo??null,no_receipt:d.noReceipt??null,no_receipt_note:d.noReceiptNote||null,note:d.note||null,receipt_path:d.receiptId||null,needs_filing:!!d.needsFiling,by_email:d.by||null,at:d.at||null,log:d.log||[],updated_at:new Date().toISOString()});
   const recFromRow=r=>({id:r.id,assetId:r.path,type:r.content_type,by:r.by_email,at:r.at,status:r.status,note:r.note,dept:r.dept,read:r.read,suggest:r.suggest,chargeId:r.line_id,matchedBy:r.matched_by,matchedAt:r.matched_at});
-  const recToRow=d=>{const o={};if("assetId" in d)o.path=d.assetId;if("type" in d)o.content_type=d.type;if("status" in d)o.status=d.status;if("note" in d)o.note=d.note;if("dept" in d)o.dept=d.dept;if("chargeId" in d)o.line_id=d.chargeId;if("matchedBy" in d)o.matched_by=d.matchedBy;if("matchedAt" in d)o.matched_at=d.matchedAt;if("at" in d)o.at=d.at;return o};
+  const recToRow=d=>{const o={};if("assetId" in d)o.path=d.assetId;if("type" in d)o.content_type=d.type;if("status" in d)o.status=d.status;if("note" in d)o.note=d.note;if("dept" in d)o.dept=d.dept;if("chargeId" in d)o.line_id=d.chargeId;if("matchedBy" in d)o.matched_by=d.matchedBy;if("matchedAt" in d)o.matched_at=d.matchedAt;if("read" in d)o.read=d.read;if("suggest" in d)o.suggest=d.suggest;if("at" in d)o.at=d.at;return o};
   const chk=({error})=>{if(error)throw {code:error.code==="42501"?"invalid_argument":"unavailable",message:error.message}};
   db={collection:name=>({
     doc:id=>({
       set:async d=>{if(name==="decisions")chk(await sb.from("decisions").upsert(decToRow(id,d)))},
       delete:async()=>{if(name==="decisions")chk(await sb.from("decisions").delete().eq("line_id",id));else chk(await sb.from("receipts").delete().eq("id",id))},
       update:async d=>{if(name==="receipts")chk(await sb.from("receipts").update(recToRow(d)).eq("id",id))}}),
-    add:async d=>{if(name==="receipts")chk(await sb.from("receipts").insert(recToRow(d)))}})};
+    add:async d=>{if(name==="receipts"){const res=await sb.from("receipts").insert(recToRow(d)).select("id").single();chk(res);return res.data}}})};
   window.SBX={assets:{upload:async(f,o)=>{const ext=(f.name&&f.name.includes(".")?f.name.split(".").pop():(f.type==="application/pdf"?"pdf":"jpg")).toLowerCase().replace(/[^a-z0-9]/g,"");
     const path=`${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}.${ext||"jpg"}`;
     if(f.size>20971520)throw {code:"too_large"};
