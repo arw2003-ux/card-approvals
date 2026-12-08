@@ -276,7 +276,7 @@ try{filter=localStorage.getItem("ca2-filter")||filter}catch(e){}
 let VENDS=[];
 const qbVend=n=>{const k=String(n||"").trim().toLowerCase();return VENDS.find(v=>v.toLowerCase()===k)||null};
 function vendHint(){const f=$("rvForm");if(!f)return;const v=f.vendor.value.trim(),hit=qbVend(v),nw=f.newVendor.value==="1";
-  $("vendHint").innerHTML=!v?"":hit?`<span class="ok">In QuickBooks</span>`:nw?`<span class="nw">New vendor. Added to QuickBooks when posted.</span>${canWrite?'<button type="button" data-vn="0">Undo</button>':""}`
+  $("vendHint").innerHTML=!v?(f.vendor.placeholder.startsWith("Type")?"<span>Type the new vendor's name, then pick Add as new vendor.</span>":""):hit?`<span class="ok">In QuickBooks</span>${canWrite?'<button type="button" data-vn="x">Use a new vendor instead</button>':""}`:nw?`<span class="nw">New vendor. Added to QuickBooks when posted.</span>${canWrite?'<button type="button" data-vn="0">Undo</button>':""}`
     :`<span>Not in the QuickBooks vendor list.</span>${canWrite?'<button type="button" data-vn="1">Add as new vendor</button>':""}`}
 // Search box for Vendor and Account fields: contains match, best first, keyboard and click.
 let cIn=null,cOpts=[],cSel=-1,cQuiet=false;
@@ -287,15 +287,16 @@ function cOpen(el,all){const k=cKind(el);if(!k)return;cIn=el;const box=$("cmbBox
   const words=qq.split(/\s+/).filter(Boolean);
   const hits=src.map(v=>{const l=v.toLowerCase();if(words.some(w=>!l.includes(w)))return null;const i=qq?l.indexOf(words[0]):0;return {v,sc:!qq?0:i===0?0:(/[\s\-:]/.test(l[i-1]||" ")?1:2)}}).filter(Boolean)
     .sort((a,b)=>a.sc-b.sc||a.v.localeCompare(b.v,undefined,{sensitivity:"base",numeric:true})).slice(0,qq?80:400).map(x=>x.v);
-  cOpts=hits.map(v=>({v}));if(k==="vend"&&raw&&!exact&&canWrite)cOpts.push({v:raw,nw:1});
-  cSel=exact?Math.max(0,hits.indexOf(exact)):(qq&&hits.length?0:-1);
+  cOpts=hits.map(v=>({v}));if(k==="vend"&&canWrite)cOpts.push(raw&&!exact?{v:raw,nw:1}:{v:"",blank:1});
+  cSel=exact?Math.max(0,hits.indexOf(exact)):(qq&&cOpts.length?0:-1);
   const mk=v=>{if(!words.length)return esc(v);let out=esc(v);for(const w of words){const re=new RegExp("("+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","i");out=out.replace(re,"<mark>$1</mark>")}return out};
-  box.innerHTML=cOpts.length?cOpts.map((o,i)=>`<li role="option" data-ci="${i}" class="${o.nw?"nw":""}${i===cSel?" on":""}" aria-selected="${i===cSel}">${o.nw?`Add "${esc(o.v)}" as new vendor`:mk(o.v)}</li>`).join(""):`<li class="no">${k==="vend"?"No QuickBooks vendors match.":"No accounts match."}</li>`;
+  box.innerHTML=cOpts.length?cOpts.map((o,i)=>`<li role="option" data-ci="${i}" class="${o.nw||o.blank?"nw":""}${i===cSel?" on":""}" aria-selected="${i===cSel}">${o.blank?"Add a new vendor":o.nw?`Add "${esc(o.v)}" as new vendor`:mk(o.v)}</li>`).join(""):`<li class="no">${k==="vend"?"No QuickBooks vendors match.":"No accounts match."}</li>`;
   const r=el.getBoundingClientRect(),below=innerHeight-r.bottom;box.style.left=r.left+"px";box.style.width=Math.max(r.width,260)+"px";
   if(below<200&&r.top>below){box.style.top="";box.style.bottom=(innerHeight-r.top+2)+"px";box.style.maxHeight=Math.min(260,r.top-8)+"px"}else{box.style.bottom="";box.style.top=(r.bottom+2)+"px";box.style.maxHeight=Math.min(260,below-8)+"px"}
   box.hidden=false;el.setAttribute("aria-expanded","true");el.setAttribute("aria-controls","cmbBox");box.querySelector("li.on")?.scrollIntoView({block:"nearest"})}
 function cClose(){const b=$("cmbBox");if(b)b.hidden=true;if(cIn)cIn.setAttribute("aria-expanded","false")}
-function cPick(i){const o=cOpts[i],el=cIn;if(!o||!el)return;el.value=o.v;if(cKind(el)==="vend"){$("rvForm").newVendor.value=o.nw?"1":"";vendHint()}
+function cPick(i){const o=cOpts[i],el=cIn;if(!o||!el)return;
+  if(o.blank){el.value="";$("rvForm").newVendor.value="";el.placeholder="Type the new vendor's name";cClose();vendHint();el.focus();return}el.value=o.v;if(cKind(el)==="vend"){$("rvForm").newVendor.value=o.nw?"1":"";vendHint()}
   cClose();cQuiet=true;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));cQuiet=false;if(cKind(el)==="vend"&&o.nw)$("rvForm").newVendor.value="1",vendHint()}
 document.addEventListener("input",e=>{const k=cKind(e.target);if(!k)return;if(k==="vend"&&!cQuiet){$("rvForm").newVendor.value="";vendHint()}if(!cQuiet)cOpen(e.target)});
 document.addEventListener("focusin",e=>{if(cKind(e.target)){e.target.select();cOpen(e.target,true)}});
@@ -310,7 +311,7 @@ document.addEventListener("keydown",e=>{if(!cKind(e.target))return;const box=$("
   else if(e.key==="Enter"){e.preventDefault();if(!box.hidden&&cSel>=0)cPick(cSel)}
   else if(e.key==="Escape"&&!box.hidden){cClose();e.preventDefault();e.stopPropagation()}
   else if(e.key==="Tab"&&!box.hidden&&cSel>=0&&e.target.value.trim())cPick(cSel)},true);
-document.addEventListener("click",e=>{const b=e.target.closest("[data-vn]");if(!b)return;$("rvForm").newVendor.value=b.dataset.vn==="1"?"1":"";vendHint()});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-vn]");if(!b)return;const f=$("rvForm");if(b.dataset.vn==="x"){f.vendor.value="";f.newVendor.value="";f.vendor.placeholder="Type the new vendor's name";vendHint();f.vendor.focus();return}f.newVendor.value=b.dataset.vn==="1"?"1":"";vendHint()});
 function merged(r){const d=dec[r.id]||{};const s=r.status==="posted"?"posted":(d.status||"review");return {...r,...(d.account?{account:d.account}:{}),...(d.memo!=null?{memo:d.memo}:{}),...(d.vendor?{vendor:d.vendor}:{}),split:d.split,status:s,by:d.by,at:d.at,noReceipt:d.noReceipt||r.noReceipt,receiptId:d.receiptId||r.receiptId}}
 const hasRec=r=>!!(r.receiptFile||r.receiptId||r.noReceipt);
 function inFilter(r,f){if(f==="all")return true;if(f==="noreceipt")return r.status!=="posted"&&!hasRec(r);return r.status===f}
@@ -387,7 +388,7 @@ function openRv(i){if(i<0||i>=list.length)return;open=i;pending=null;const r=lis
   else if(r.receiptFile)doc.innerHTML=`<div class="none"><div>${esc(r.receiptFile)}</div><div>Filed in SharePoint. Image loads on the next run.</div></div>`;
   else doc.innerHTML=`<div class="none"><div>No receipt.</div>${$("scanBtn").hidden?"":`<button class="btn" data-r="attach">Upload receipt</button>`}</div>`;
   const f=$("rvForm"),d=dec[r.id]||{};
-  f.vendor.value=r.vendor;f.newVendor.value=d.newVendor?"1":"";setTimeout(vendHint,0);f.memo.value=r.memo||"";f.noReceipt.checked=!!r.noReceipt;f.noReceiptNote.value=d.noReceiptNote||r.noReceiptNote||"";
+  f.vendor.value=r.vendor;f.vendor.placeholder="Search QuickBooks vendors";f.newVendor.value=d.newVendor?"1":"";setTimeout(vendHint,0);f.memo.value=r.memo||"";f.noReceipt.checked=!!r.noReceipt;f.noReceiptNote.value=d.noReceiptNote||r.noReceiptNote||"";
   $("nrBox").classList.toggle("on",f.noReceipt.checked);$("noteBox").classList.remove("on");f.note.value="";
   const L=d.split&&d.split.length?d.split:[{account:r.account,amount:r.amount}];
   $("rvLines").innerHTML=L.map(l=>lineH(l,L.length)).join("");
