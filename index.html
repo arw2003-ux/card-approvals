@@ -152,6 +152,8 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
 .tie input{height:28px;width:140px;text-align:right;border:1px solid var(--line);border-radius:4px;padding:0 8px;background:var(--bg)}
 .sm{font-size:12px;color:var(--mute)}
 .lg td,.lg th{padding:6px 10px;border-bottom:1px solid var(--line2);font-size:12px}
+.vh{font-size:12px;color:var(--mute);margin-top:-6px;display:flex;gap:8px;align-items:center;min-height:18px}.vh .ok{color:var(--posted)}.vh .nw{color:var(--hold)}
+.vh button{font:inherit;font-size:12px;color:var(--accent);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
@@ -224,7 +226,7 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
   <div class="doc"><div class="bar"><button class="btn" data-r="close">Back <kbd>Esc</kbd></button><button class="btn" data-r="prev" aria-label="Previous">Previous <kbd>K</kbd></button><button class="btn" data-r="next" aria-label="Next">Next <kbd>J</kbd></button><span class="mute" id="rvPos" style="margin-left:auto;color:var(--mute);font-size:12px"></span></div><div class="view" id="rvDoc"></div></div>
   <div class="pn"><div class="hd"><div class="t"><span id="rvV"></span><span id="rvA"></span></div><div class="d" id="rvD" style="max-width:none;white-space:normal"></div><div class="fl" id="rvF"></div></div>
     <form class="bd" id="rvForm" autocomplete="off">
-      <label>Vendor<input name="vendor" type="text"></label>
+      <label>Vendor<input name="vendor" type="text" list="vendList" placeholder="QuickBooks vendor"></label><input type="hidden" name="newVendor"><div class="vh" id="vendHint" aria-live="polite"></div>
       <div><div style="font-size:12px;color:var(--mute);margin-bottom:4px">Account</div><div class="lines" id="rvLines"></div><button type="button" class="lk" data-r="split">Split by account</button></div>
       <label>Memo<input name="memo" type="text" maxlength="120"></label>
       <label class="chk"><input type="checkbox" name="noReceipt"> No receipt needed</label>
@@ -252,7 +254,7 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
   <div class="err" id="subErr" role="alert"></div>
   <div class="acts"><button class="btn p" type="submit" id="subGo">Submit</button><button class="btn" type="button" data-s="close">Cancel</button></div>
 </form></section>
-<datalist id="acctList"></datalist>
+<datalist id="acctList"></datalist><datalist id="vendList"></datalist>
 <div class="toast" id="toast" role="status"></div>
 <script>
 {
@@ -266,6 +268,13 @@ const LABEL={review:"To review",approved:"Approved",hold:"On hold",returned:"Ret
 const FILTERS=[["review","To review"],["noreceipt","No receipt"],["approved","Approved"],["hold","On hold"],["posted","Posted"],["all","All"]];
 let imp=null,dec={},filter="review",q="",kb=-1,list=[],db=null,user=null,canWrite=true,busy=new Set();
 try{filter=localStorage.getItem("ca2-filter")||filter}catch(e){}
+let VENDS=[];
+const qbVend=n=>{const k=String(n||"").trim().toLowerCase();return VENDS.find(v=>v.toLowerCase()===k)||null};
+function vendHint(){const f=$("rvForm");if(!f)return;const v=f.vendor.value.trim(),hit=qbVend(v),nw=f.newVendor.value==="1";
+  $("vendHint").innerHTML=!v?"":hit?`<span class="ok">In QuickBooks</span>`:nw?`<span class="nw">New vendor. Added to QuickBooks when posted.</span>${canWrite?'<button type="button" data-vn="0">Undo</button>':""}`
+    :`<span>Not in the QuickBooks vendor list.</span>${canWrite?'<button type="button" data-vn="1">Add as new vendor</button>':""}`}
+document.addEventListener("input",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm")){$("rvForm").newVendor.value="";vendHint()}});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-vn]");if(!b)return;$("rvForm").newVendor.value=b.dataset.vn==="1"?"1":"";vendHint()});
 function merged(r){const d=dec[r.id]||{};const s=r.status==="posted"?"posted":(d.status||"review");return {...r,...(d.account?{account:d.account}:{}),...(d.memo!=null?{memo:d.memo}:{}),...(d.vendor?{vendor:d.vendor}:{}),split:d.split,status:s,by:d.by,at:d.at,noReceipt:d.noReceipt||r.noReceipt,receiptId:d.receiptId||r.receiptId}}
 const hasRec=r=>!!(r.receiptFile||r.receiptId||r.noReceipt);
 function inFilter(r,f){if(f==="all")return true;if(f==="noreceipt")return r.status!=="posted"&&!hasRec(r);return r.status===f}
@@ -342,7 +351,7 @@ function openRv(i){if(i<0||i>=list.length)return;open=i;pending=null;const r=lis
   else if(r.receiptFile)doc.innerHTML=`<div class="none"><div>${esc(r.receiptFile)}</div><div>Filed in SharePoint. Image loads on the next run.</div></div>`;
   else doc.innerHTML=`<div class="none"><div>No receipt.</div>${$("scanBtn").hidden?"":`<button class="btn" data-r="attach">Upload receipt</button>`}</div>`;
   const f=$("rvForm"),d=dec[r.id]||{};
-  f.vendor.value=r.vendor;f.memo.value=r.memo||"";f.noReceipt.checked=!!r.noReceipt;f.noReceiptNote.value=d.noReceiptNote||r.noReceiptNote||"";
+  f.vendor.value=r.vendor;f.newVendor.value=d.newVendor?"1":"";setTimeout(vendHint,0);f.memo.value=r.memo||"";f.noReceipt.checked=!!r.noReceipt;f.noReceiptNote.value=d.noReceiptNote||r.noReceiptNote||"";
   $("nrBox").classList.toggle("on",f.noReceipt.checked);$("noteBox").classList.remove("on");f.note.value="";
   const L=d.split&&d.split.length?d.split:[{account:r.account,amount:r.amount}];
   $("rvLines").innerHTML=L.map(l=>lineH(l,L.length)).join("");
@@ -364,7 +373,9 @@ function readRv(r){const f=$("rvForm");
   else if(ACCTS.length&&split.some(l=>!ACCTS.includes(l.account)&&l.account!==r.account))err.push("Pick an account from the list.");
   if(tot!==cents(r.amount))err.push(`Lines total ${fmt(tot/100)}. Charge is ${fmt(r.amount)}.`);
   if(f.noReceipt.checked&&!f.noReceiptNote.value.trim())err.push("Reason required for no receipt.");
-  return {err,data:{vendor:f.vendor.value.trim()||r.vendor,memo:f.memo.value.trim(),account:split[0].account,split:split.length>1?split:null,noReceipt:f.noReceipt.checked,noReceiptNote:f.noReceiptNote.value.trim()}}}
+  const vIn=f.vendor.value.trim()||r.vendor,vHit=qbVend(vIn),vNew=f.newVendor.value==="1"&&!vHit;
+  if(VENDS.length&&!vHit&&!vNew)err.push("Pick a QuickBooks vendor or add it as new.");
+  return {err,data:{vendor:vHit||vIn,newVendor:vNew,memo:f.memo.value.trim(),account:split[0].account,split:split.length>1?split:null,noReceipt:f.noReceipt.checked,noReceiptNote:f.noReceiptNote.value.trim()}}}
 async function act(kind){const r=list[open];if(!r)return;const f=$("rvForm");
   if(kind==="reopen"){await undo(r.id);openRv(open);return}
   if((kind==="hold"||kind==="return")&&pending!==kind){pending=kind;$("noteBox").classList.add("on");$("noteLbl").textContent=kind==="hold"?"Hold note":"Return note. Required";f.note.focus();
@@ -417,7 +428,8 @@ function renderR(){
     <td class="r c-6">${!c&&sg&&canWrite?`<button class="ap" data-m="attach" data-ri="${i}" data-cid="${esc(sg.id)}">Attach</button>`:!c?`<button class="undo" data-m="open" data-ri="${i}">Match</button>`:""}</td></tr>`}).join("");
 }
 function openM(i){const x=rlist[i];if(!x)return;mopen=i;$("mv").classList.add("open");
-  $("mvDoc").innerHTML=okId(x.assetId)?(x.type==="application/pdf"?`<div class="none"><a href="${esc(src(x.assetId))}" target="_blank" rel="noopener">Open PDF</a></div>`:`<img src="${esc(src(x.assetId))}" alt="Receipt">`):`<div class="none">No image.</div>`;
+  const mu=okId(x.assetId)?src(x.assetId):"";
+  $("mvDoc").innerHTML=!okId(x.assetId)?`<div class="none">No image.</div>`:!mu?`<div class="none">Loading receipt.</div>`:(x.type==="application/pdf"?`<div class="none"><a href="${esc(mu)}" target="_blank" rel="noopener">Open PDF</a></div>`:`<img src="${esc(mu)}" alt="Receipt">`);
   $("mvInfo").textContent=`${mdy(String(x.at||"").slice(0,10))}. ${who(x.by)}${x.dept?". "+x.dept:""}${x.note?". "+x.note:""}`;
   const rd=x.read||{};$("mvSub").textContent=rd.amount!=null?`Read from receipt: ${rd.vendor||""} ${mdy(rd.date||"")} ${fmt(rd.amount)}`:"Not read yet. Search the charges.";
   $("mvQ").value=rd.amount!=null?Math.abs(rd.amount).toFixed(2):"";$("mvErr").textContent="";listM()}
@@ -578,7 +590,7 @@ $("impIn").addEventListener("change",async e=>{const f=e.target.files[0];e.targe
   const sb=window.supabase.createClient("https://bywycyqrdblcfbicnuxc.supabase.co","sb_publishable_VxrbTt2YWf7JBz-78N1DhQ_EaxGNXI2",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   window.SB=sb;
   const URLS={},pend=new Set();
-  window.src=p=>{if(!okId(p))return "";if(URLS[p])return URLS[p];if(!pend.has(p)){pend.add(p);sb.storage.from("receipts").createSignedUrl(p,3600).then(({data})=>{pend.delete(p);if(data&&data.signedUrl){URLS[p]=data.signedUrl;render();renderR();if(open>=0)openRv(open)}})}return ""};
+  window.src=p=>{if(!okId(p))return "";const u=URLS[p];if(u&&u.exp>Date.now())return u.url;if(!pend.has(p)){pend.add(p);sb.storage.from("receipts").createSignedUrl(p,3600).then(({data})=>{pend.delete(p);if(data&&data.signedUrl){URLS[p]={url:data.signedUrl,exp:Date.now()+50*60e3};render();renderR();if(open>=0)openRv(open);if(mopen>=0)openM(mopen)}})}return ""};
   const hp=new URLSearchParams(location.hash.slice(1)+"&"+location.search.slice(1)),herr=hp.get("error_description");
   const showLogin=m=>{$("login").hidden=false;$("app").hidden=true;$("loginMsg").textContent=m||""};
   $("loginForm").addEventListener("submit",async e=>{e.preventDefault();const em=$("email").value.trim().toLowerCase(),pw=$("pin").value;if(!em||!pw)return;
@@ -615,6 +627,7 @@ $("impIn").addEventListener("change",async e=>{const f=e.target.files[0];e.targe
     return {id:path,contentType:(o&&o.type)||f.type||"image/jpeg"}}}};
   $("scanBtn").hidden=false;
   // accounts
+  {const {data}=await sb.from("vendors").select("name").eq("active",true).order("name");VENDS=(data||[]).map(x=>x.name);$("vendList").innerHTML=VENDS.map(x=>`<option value="${esc(x)}">`).join("")}
   {const {data}=await sb.from("accounts").select("name").order("name");ACCTS=(data||[]).map(x=>x.name);$("acctList").innerHTML=ACCTS.map(x=>`<option value="${esc(x)}">`).join("")}
   // periods and lines
   const {data:P0}=await sb.from("periods").select("*").order("id");PER=P0||[];
