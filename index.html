@@ -155,7 +155,7 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
 .vh{font-size:12px;color:var(--mute);margin-top:-6px;display:flex;gap:8px;align-items:center;min-height:18px}.vh .ok{color:var(--posted)}.vh .nw{color:var(--hold)}
 .vh button{font:inherit;font-size:12px;color:var(--accent);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
 .cmb{position:relative}.cmb input{width:100%}
-.cmb-l{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:9;max-height:260px;overflow:auto;margin:0;padding:4px 0;list-style:none;background:var(--bg);border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.cmb-l{position:fixed;z-index:20;max-height:260px;overflow:auto;margin:0;padding:4px 0;list-style:none;background:var(--bg);border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
 .cmb-l li{padding:6px 10px;font-size:13px;cursor:pointer;color:var(--ink)}.cmb-l li.on{background:var(--accentBg,rgba(61,107,94,.1))}
 .cmb-l li.nw{border-top:1px solid var(--line2);color:var(--accent)}.cmb-l li.no{color:var(--mute);cursor:default}
 .cmb-l mark{background:none;color:inherit;font-weight:600}
@@ -231,7 +231,7 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
   <div class="doc"><div class="bar"><button class="btn" data-r="close">Back <kbd>Esc</kbd></button><button class="btn" data-r="prev" aria-label="Previous">Previous <kbd>K</kbd></button><button class="btn" data-r="next" aria-label="Next">Next <kbd>J</kbd></button><span class="mute" id="rvPos" style="margin-left:auto;color:var(--mute);font-size:12px"></span></div><div class="view" id="rvDoc"></div></div>
   <div class="pn"><div class="hd"><div class="t"><span id="rvV"></span><span id="rvA"></span></div><div class="d" id="rvD" style="max-width:none;white-space:normal"></div><div class="fl" id="rvF"></div></div>
     <form class="bd" id="rvForm" autocomplete="off">
-      <label>Vendor<div class="cmb"><input name="vendor" type="text" placeholder="Search QuickBooks vendors" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="vendBox" spellcheck="false"><ul class="cmb-l" id="vendBox" role="listbox" hidden></ul></div></label><input type="hidden" name="newVendor"><div class="vh" id="vendHint" aria-live="polite"></div>
+      <label>Vendor<input name="vendor" type="text" placeholder="Search QuickBooks vendors" role="combobox" aria-autocomplete="list" aria-expanded="false" spellcheck="false" autocomplete="off"></label><input type="hidden" name="newVendor"><div class="vh" id="vendHint" aria-live="polite"></div>
       <div><div style="font-size:12px;color:var(--mute);margin-bottom:4px">Account</div><div class="lines" id="rvLines"></div><button type="button" class="lk" data-r="split">Split by account</button></div>
       <label>Memo<input name="memo" type="text" maxlength="120"></label>
       <label class="chk"><input type="checkbox" name="noReceipt"> No receipt needed</label>
@@ -259,7 +259,7 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
   <div class="err" id="subErr" role="alert"></div>
   <div class="acts"><button class="btn p" type="submit" id="subGo">Submit</button><button class="btn" type="button" data-s="close">Cancel</button></div>
 </form></section>
-<datalist id="acctList"></datalist><datalist id="vendList"></datalist>
+<ul class="cmb-l" id="cmbBox" role="listbox" hidden></ul>
 <div class="toast" id="toast" role="status"></div>
 <script>
 {
@@ -278,29 +278,38 @@ const qbVend=n=>{const k=String(n||"").trim().toLowerCase();return VENDS.find(v=
 function vendHint(){const f=$("rvForm");if(!f)return;const v=f.vendor.value.trim(),hit=qbVend(v),nw=f.newVendor.value==="1";
   $("vendHint").innerHTML=!v?"":hit?`<span class="ok">In QuickBooks</span>`:nw?`<span class="nw">New vendor. Added to QuickBooks when posted.</span>${canWrite?'<button type="button" data-vn="0">Undo</button>':""}`
     :`<span>Not in the QuickBooks vendor list.</span>${canWrite?'<button type="button" data-vn="1">Add as new vendor</button>':""}`}
-// Vendor search box: contains match, best first, keyboard and click.
-let vOpts=[],vSel=-1;
-function vOpen(all){const f=$("rvForm"),q=all?"":f.vendor.value.trim().toLowerCase(),box=$("vendBox");
-  const exact=all?qbVend(f.vendor.value):qbVend(q);const qq=exact||all?"":q;
-  const hits=VENDS.map(v=>{const l=v.toLowerCase(),i=qq?l.indexOf(qq):0;return {v,sc:i<0?-1:i===0?0:(l.includes(" "+qq)?1:2)}}).filter(x=>x.sc>=0).sort((a,b)=>a.sc-b.sc||a.v.localeCompare(b.v,undefined,{sensitivity:"base"})).slice(0,qq?80:400).map(x=>x.v);
-  vOpts=hits.map(v=>({v}));if(f.vendor.value.trim()&&!exact&&canWrite)vOpts.push({v:f.vendor.value.trim(),nw:1});
-  vSel=exact?Math.max(0,hits.indexOf(exact)):(q&&hits.length?0:-1);
-  const mk=v=>{if(!qq)return esc(v);const i=v.toLowerCase().indexOf(qq);return i<0?esc(v):esc(v.slice(0,i))+"<mark>"+esc(v.slice(i,i+qq.length))+"</mark>"+esc(v.slice(i+qq.length))};
-  box.innerHTML=vOpts.length?vOpts.map((o,i)=>`<li role="option" data-vi="${i}" class="${o.nw?"nw":""}${i===vSel?" on":""}" aria-selected="${i===vSel}">${o.nw?`Add "${esc(o.v)}" as new vendor`:mk(o.v)}</li>`).join(""):`<li class="no">No QuickBooks vendors match.</li>`;
-  box.hidden=false;f.vendor.setAttribute("aria-expanded","true");box.querySelector("li.on")?.scrollIntoView({block:"nearest"})}
-function vClose(){const b=$("vendBox");if(b){b.hidden=true;$("rvForm").vendor.setAttribute("aria-expanded","false")}}
-function vPick(i){const o=vOpts[i],f=$("rvForm");if(!o)return;f.vendor.value=o.v;f.newVendor.value=o.nw?"1":"";vClose();vendHint()}
-document.addEventListener("input",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm")){$("rvForm").newVendor.value="";vendHint();vOpen()}});
-document.addEventListener("focusin",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm")){e.target.select();vOpen(true)}});
-document.addEventListener("click",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm")&&$("vendBox").hidden){e.target.select();vOpen(true)}});
-document.addEventListener("focusout",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm"))setTimeout(vClose,150)});
-document.addEventListener("mousedown",e=>{const li=e.target.closest("#vendBox li[data-vi]");if(li){e.preventDefault();vPick(+li.dataset.vi)}});
-document.addEventListener("keydown",e=>{if(e.target.name!=="vendor"||!e.target.closest("#rvForm"))return;const box=$("vendBox");
-  if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(box.hidden)vOpen();vSel=Math.max(0,Math.min(vOpts.length-1,vSel+(e.key==="ArrowDown"?1:-1)));
-    box.querySelectorAll("li[data-vi]").forEach((li,i)=>{li.classList.toggle("on",i===vSel);li.setAttribute("aria-selected",i===vSel)});box.querySelector("li.on")?.scrollIntoView({block:"nearest"});e.preventDefault()}
-  else if(e.key==="Enter"){e.preventDefault();if(!box.hidden&&vSel>=0)vPick(vSel)}
-  else if(e.key==="Escape"&&!box.hidden){vClose();e.preventDefault();e.stopPropagation()}
-  else if(e.key==="Tab"&&!box.hidden&&vSel>=0&&e.target.value.trim())vPick(vSel)},true);
+// Search box for Vendor and Account fields: contains match, best first, keyboard and click.
+let cIn=null,cOpts=[],cSel=-1,cQuiet=false;
+const cKind=el=>el&&el.closest&&el.closest("#rvForm")?(el.name==="vendor"?"vend":el.name==="acct"?"acct":null):null;
+function cOpen(el,all){const k=cKind(el);if(!k)return;cIn=el;const box=$("cmbBox"),raw=el.value.trim(),src=k==="vend"?VENDS:ACCTS;
+  const find=t=>{const x=String(t||"").trim().toLowerCase();return src.find(v=>v.toLowerCase()===x)||null};
+  const exact=find(raw),qq=all||exact?"":raw.toLowerCase();
+  const words=qq.split(/\s+/).filter(Boolean);
+  const hits=src.map(v=>{const l=v.toLowerCase();if(words.some(w=>!l.includes(w)))return null;const i=qq?l.indexOf(words[0]):0;return {v,sc:!qq?0:i===0?0:(/[\s\-:]/.test(l[i-1]||" ")?1:2)}}).filter(Boolean)
+    .sort((a,b)=>a.sc-b.sc||a.v.localeCompare(b.v,undefined,{sensitivity:"base",numeric:true})).slice(0,qq?80:400).map(x=>x.v);
+  cOpts=hits.map(v=>({v}));if(k==="vend"&&raw&&!exact&&canWrite)cOpts.push({v:raw,nw:1});
+  cSel=exact?Math.max(0,hits.indexOf(exact)):(qq&&hits.length?0:-1);
+  const mk=v=>{if(!words.length)return esc(v);let out=esc(v);for(const w of words){const re=new RegExp("("+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","i");out=out.replace(re,"<mark>$1</mark>")}return out};
+  box.innerHTML=cOpts.length?cOpts.map((o,i)=>`<li role="option" data-ci="${i}" class="${o.nw?"nw":""}${i===cSel?" on":""}" aria-selected="${i===cSel}">${o.nw?`Add "${esc(o.v)}" as new vendor`:mk(o.v)}</li>`).join(""):`<li class="no">${k==="vend"?"No QuickBooks vendors match.":"No accounts match."}</li>`;
+  const r=el.getBoundingClientRect(),below=innerHeight-r.bottom;box.style.left=r.left+"px";box.style.width=Math.max(r.width,260)+"px";
+  if(below<200&&r.top>below){box.style.top="";box.style.bottom=(innerHeight-r.top+2)+"px";box.style.maxHeight=Math.min(260,r.top-8)+"px"}else{box.style.bottom="";box.style.top=(r.bottom+2)+"px";box.style.maxHeight=Math.min(260,below-8)+"px"}
+  box.hidden=false;el.setAttribute("aria-expanded","true");el.setAttribute("aria-controls","cmbBox");box.querySelector("li.on")?.scrollIntoView({block:"nearest"})}
+function cClose(){const b=$("cmbBox");if(b)b.hidden=true;if(cIn)cIn.setAttribute("aria-expanded","false")}
+function cPick(i){const o=cOpts[i],el=cIn;if(!o||!el)return;el.value=o.v;if(cKind(el)==="vend"){$("rvForm").newVendor.value=o.nw?"1":"";vendHint()}
+  cClose();cQuiet=true;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));cQuiet=false;if(cKind(el)==="vend"&&o.nw)$("rvForm").newVendor.value="1",vendHint()}
+document.addEventListener("input",e=>{const k=cKind(e.target);if(!k)return;if(k==="vend"&&!cQuiet){$("rvForm").newVendor.value="";vendHint()}if(!cQuiet)cOpen(e.target)});
+document.addEventListener("focusin",e=>{if(cKind(e.target)){e.target.select();cOpen(e.target,true)}});
+document.addEventListener("focusout",e=>{if(cKind(e.target))setTimeout(()=>{if(document.activeElement!==cIn)cClose()},150)});
+document.addEventListener("click",e=>{if(cKind(e.target)&&$("cmbBox").hidden){e.target.select();cOpen(e.target,true)}});
+document.addEventListener("mousedown",e=>{const li=e.target.closest("#cmbBox li[data-ci]");if(li){e.preventDefault();cPick(+li.dataset.ci)}else if(e.target.closest("#cmbBox"))e.preventDefault()});
+document.addEventListener("scroll",e=>{if(!$("cmbBox").hidden&&!e.target.closest?.("#cmbBox"))cClose()},true);
+addEventListener("resize",cClose);
+document.addEventListener("keydown",e=>{if(!cKind(e.target))return;const box=$("cmbBox");
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(box.hidden)cOpen(e.target,true);cSel=Math.max(0,Math.min(cOpts.length-1,cSel+(e.key==="ArrowDown"?1:-1)));
+    box.querySelectorAll("li[data-ci]").forEach((li,i)=>{li.classList.toggle("on",i===cSel);li.setAttribute("aria-selected",i===cSel)});box.querySelector("li.on")?.scrollIntoView({block:"nearest"});e.preventDefault()}
+  else if(e.key==="Enter"){e.preventDefault();if(!box.hidden&&cSel>=0)cPick(cSel)}
+  else if(e.key==="Escape"&&!box.hidden){cClose();e.preventDefault();e.stopPropagation()}
+  else if(e.key==="Tab"&&!box.hidden&&cSel>=0&&e.target.value.trim())cPick(cSel)},true);
 document.addEventListener("click",e=>{const b=e.target.closest("[data-vn]");if(!b)return;$("rvForm").newVendor.value=b.dataset.vn==="1"?"1":"";vendHint()});
 function merged(r){const d=dec[r.id]||{};const s=r.status==="posted"?"posted":(d.status||"review");return {...r,...(d.account?{account:d.account}:{}),...(d.memo!=null?{memo:d.memo}:{}),...(d.vendor?{vendor:d.vendor}:{}),split:d.split,status:s,by:d.by,at:d.at,noReceipt:d.noReceipt||r.noReceipt,receiptId:d.receiptId||r.receiptId}}
 const hasRec=r=>!!(r.receiptFile||r.receiptId||r.noReceipt);
@@ -368,7 +377,7 @@ document.addEventListener("keydown",e=>{
 
 let ACCTS=[],open=-1,pending=null;
 
-const lineH=(l,n)=>`<div class="ln"><input list="acctList" name="acct" value="${esc(l.account||"")}" aria-label="Account"><input class="money" name="amt" inputmode="decimal" value="${(+l.amount||0).toFixed(2)}" aria-label="Amount" ${n<2?"readonly":""}><button type="button" class="x" data-r="del" aria-label="Remove line" ${n<2?"hidden":""}>×</button></div>`;
+const lineH=(l,n)=>`<div class="ln"><input name="acct" value="${esc(l.account||"")}" aria-label="Account" placeholder="Search accounts" role="combobox" aria-autocomplete="list" aria-expanded="false" spellcheck="false" autocomplete="off"><input class="money" name="amt" inputmode="decimal" value="${(+l.amount||0).toFixed(2)}" aria-label="Amount" ${n<2?"readonly":""}><button type="button" class="x" data-r="del" aria-label="Remove line" ${n<2?"hidden":""}>×</button></div>`;
 function openRv(i){if(i<0||i>=list.length)return;open=i;pending=null;const r=list[i];kb=i;
   $("rv").classList.add("open");$("rvPos").textContent=`${i+1} of ${list.length}`;
   $("rvV").textContent=r.vendor;$("rvA").textContent=fmt(r.amount);
@@ -654,8 +663,8 @@ $("impIn").addEventListener("change",async e=>{const f=e.target.files[0];e.targe
     return {id:path,contentType:(o&&o.type)||f.type||"image/jpeg"}}}};
   $("scanBtn").hidden=false;
   // accounts
-  {const {data}=await sb.from("vendors").select("name").eq("active",true).order("name");VENDS=(data||[]).map(x=>x.name);$("vendList").innerHTML=VENDS.map(x=>`<option value="${esc(x)}">`).join("")}
-  {const {data}=await sb.from("accounts").select("name").order("name");ACCTS=(data||[]).map(x=>x.name);$("acctList").innerHTML=ACCTS.map(x=>`<option value="${esc(x)}">`).join("")}
+  {const {data}=await sb.from("vendors").select("name").eq("active",true).order("name");VENDS=(data||[]).map(x=>x.name)}
+  {const {data}=await sb.from("accounts").select("name").order("name");ACCTS=(data||[]).map(x=>x.name)}
   // periods and lines
   const {data:P0}=await sb.from("periods").select("*").order("id");PER=P0||[];
   if(!PER.length){$("line").textContent="No Amex data loaded.";return}
