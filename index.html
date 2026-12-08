@@ -154,6 +154,11 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
 .lg td,.lg th{padding:6px 10px;border-bottom:1px solid var(--line2);font-size:12px}
 .vh{font-size:12px;color:var(--mute);margin-top:-6px;display:flex;gap:8px;align-items:center;min-height:18px}.vh .ok{color:var(--posted)}.vh .nw{color:var(--hold)}
 .vh button{font:inherit;font-size:12px;color:var(--accent);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+.cmb{position:relative}.cmb input{width:100%}
+.cmb-l{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:9;max-height:260px;overflow:auto;margin:0;padding:4px 0;list-style:none;background:var(--bg);border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.cmb-l li{padding:6px 10px;font-size:13px;cursor:pointer;color:var(--ink)}.cmb-l li.on{background:var(--accentBg,rgba(61,107,94,.1))}
+.cmb-l li.nw{border-top:1px solid var(--line2);color:var(--accent)}.cmb-l li.no{color:var(--mute);cursor:default}
+.cmb-l mark{background:none;color:inherit;font-weight:600}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
@@ -226,7 +231,7 @@ tr.row.kb td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
   <div class="doc"><div class="bar"><button class="btn" data-r="close">Back <kbd>Esc</kbd></button><button class="btn" data-r="prev" aria-label="Previous">Previous <kbd>K</kbd></button><button class="btn" data-r="next" aria-label="Next">Next <kbd>J</kbd></button><span class="mute" id="rvPos" style="margin-left:auto;color:var(--mute);font-size:12px"></span></div><div class="view" id="rvDoc"></div></div>
   <div class="pn"><div class="hd"><div class="t"><span id="rvV"></span><span id="rvA"></span></div><div class="d" id="rvD" style="max-width:none;white-space:normal"></div><div class="fl" id="rvF"></div></div>
     <form class="bd" id="rvForm" autocomplete="off">
-      <label>Vendor<input name="vendor" type="text" list="vendList" placeholder="QuickBooks vendor"></label><input type="hidden" name="newVendor"><div class="vh" id="vendHint" aria-live="polite"></div>
+      <label>Vendor<div class="cmb"><input name="vendor" type="text" placeholder="Search QuickBooks vendors" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="vendBox" spellcheck="false"><ul class="cmb-l" id="vendBox" role="listbox" hidden></ul></div></label><input type="hidden" name="newVendor"><div class="vh" id="vendHint" aria-live="polite"></div>
       <div><div style="font-size:12px;color:var(--mute);margin-bottom:4px">Account</div><div class="lines" id="rvLines"></div><button type="button" class="lk" data-r="split">Split by account</button></div>
       <label>Memo<input name="memo" type="text" maxlength="120"></label>
       <label class="chk"><input type="checkbox" name="noReceipt"> No receipt needed</label>
@@ -273,7 +278,29 @@ const qbVend=n=>{const k=String(n||"").trim().toLowerCase();return VENDS.find(v=
 function vendHint(){const f=$("rvForm");if(!f)return;const v=f.vendor.value.trim(),hit=qbVend(v),nw=f.newVendor.value==="1";
   $("vendHint").innerHTML=!v?"":hit?`<span class="ok">In QuickBooks</span>`:nw?`<span class="nw">New vendor. Added to QuickBooks when posted.</span>${canWrite?'<button type="button" data-vn="0">Undo</button>':""}`
     :`<span>Not in the QuickBooks vendor list.</span>${canWrite?'<button type="button" data-vn="1">Add as new vendor</button>':""}`}
-document.addEventListener("input",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm")){$("rvForm").newVendor.value="";vendHint()}});
+// Vendor search box: contains match, best first, keyboard and click.
+let vOpts=[],vSel=-1;
+function vOpen(all){const f=$("rvForm"),q=all?"":f.vendor.value.trim().toLowerCase(),box=$("vendBox");
+  const exact=all?qbVend(f.vendor.value):qbVend(q);const qq=exact||all?"":q;
+  const hits=VENDS.map(v=>{const l=v.toLowerCase(),i=qq?l.indexOf(qq):0;return {v,sc:i<0?-1:i===0?0:(l.includes(" "+qq)?1:2)}}).filter(x=>x.sc>=0).sort((a,b)=>a.sc-b.sc||a.v.localeCompare(b.v,undefined,{sensitivity:"base"})).slice(0,qq?80:400).map(x=>x.v);
+  vOpts=hits.map(v=>({v}));if(f.vendor.value.trim()&&!exact&&canWrite)vOpts.push({v:f.vendor.value.trim(),nw:1});
+  vSel=exact?Math.max(0,hits.indexOf(exact)):(q&&hits.length?0:-1);
+  const mk=v=>{if(!qq)return esc(v);const i=v.toLowerCase().indexOf(qq);return i<0?esc(v):esc(v.slice(0,i))+"<mark>"+esc(v.slice(i,i+qq.length))+"</mark>"+esc(v.slice(i+qq.length))};
+  box.innerHTML=vOpts.length?vOpts.map((o,i)=>`<li role="option" data-vi="${i}" class="${o.nw?"nw":""}${i===vSel?" on":""}" aria-selected="${i===vSel}">${o.nw?`Add "${esc(o.v)}" as new vendor`:mk(o.v)}</li>`).join(""):`<li class="no">No QuickBooks vendors match.</li>`;
+  box.hidden=false;f.vendor.setAttribute("aria-expanded","true");box.querySelector("li.on")?.scrollIntoView({block:"nearest"})}
+function vClose(){const b=$("vendBox");if(b){b.hidden=true;$("rvForm").vendor.setAttribute("aria-expanded","false")}}
+function vPick(i){const o=vOpts[i],f=$("rvForm");if(!o)return;f.vendor.value=o.v;f.newVendor.value=o.nw?"1":"";vClose();vendHint()}
+document.addEventListener("input",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm")){$("rvForm").newVendor.value="";vendHint();vOpen()}});
+document.addEventListener("focusin",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm")){e.target.select();vOpen(true)}});
+document.addEventListener("click",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm")&&$("vendBox").hidden){e.target.select();vOpen(true)}});
+document.addEventListener("focusout",e=>{if(e.target.name==="vendor"&&e.target.closest("#rvForm"))setTimeout(vClose,150)});
+document.addEventListener("mousedown",e=>{const li=e.target.closest("#vendBox li[data-vi]");if(li){e.preventDefault();vPick(+li.dataset.vi)}});
+document.addEventListener("keydown",e=>{if(e.target.name!=="vendor"||!e.target.closest("#rvForm"))return;const box=$("vendBox");
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(box.hidden)vOpen();vSel=Math.max(0,Math.min(vOpts.length-1,vSel+(e.key==="ArrowDown"?1:-1)));
+    box.querySelectorAll("li[data-vi]").forEach((li,i)=>{li.classList.toggle("on",i===vSel);li.setAttribute("aria-selected",i===vSel)});box.querySelector("li.on")?.scrollIntoView({block:"nearest"});e.preventDefault()}
+  else if(e.key==="Enter"){e.preventDefault();if(!box.hidden&&vSel>=0)vPick(vSel)}
+  else if(e.key==="Escape"&&!box.hidden){vClose();e.preventDefault();e.stopPropagation()}
+  else if(e.key==="Tab"&&!box.hidden&&vSel>=0&&e.target.value.trim())vPick(vSel)},true);
 document.addEventListener("click",e=>{const b=e.target.closest("[data-vn]");if(!b)return;$("rvForm").newVendor.value=b.dataset.vn==="1"?"1":"";vendHint()});
 function merged(r){const d=dec[r.id]||{};const s=r.status==="posted"?"posted":(d.status||"review");return {...r,...(d.account?{account:d.account}:{}),...(d.memo!=null?{memo:d.memo}:{}),...(d.vendor?{vendor:d.vendor}:{}),split:d.split,status:s,by:d.by,at:d.at,noReceipt:d.noReceipt||r.noReceipt,receiptId:d.receiptId||r.receiptId}}
 const hasRec=r=>!!(r.receiptFile||r.receiptId||r.noReceipt);
